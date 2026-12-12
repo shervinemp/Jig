@@ -4,6 +4,28 @@ A practical guide to authoring, composing, and serving Skills v2 files.
 The normative specification is [`SPEC.md`](../SPEC.md); this document is the
 how-to.
 
+## Contents
+
+1. [What Skills v2 is](#1-what-skills-v2-is)
+2. [Who this is for](#2-who-this-is-for)
+3. [Core concepts](#3-core-concepts)
+4. [Install and build](#4-install-and-build)
+5. [Quick start: your first v2 skill](#5-quick-start-your-first-v2-skill)
+6. [Anatomy of a skill](#6-anatomy-of-a-skill)
+7. [Parameters](#7-parameters)
+8. [Templates](#8-templates)
+9. [The ctx object](#9-the-ctx-object)
+10. [Imports and composition](#10-imports-and-composition)
+11. [Versions, pinning, and the lockfile](#11-versions-pinning-and-the-lockfile)
+12. [Trust, integrity, and signatures](#12-trust-integrity-and-signatures)
+13. [Serving skills over MCP](#13-serving-skills-over-mcp)
+14. [Linting and CI](#14-linting-and-ci)
+15. [Worked examples](#15-worked-examples)
+16. [Patterns and anti-patterns](#16-patterns-and-anti-patterns)
+17. [Troubleshooting](#17-troubleshooting)
+18. [FAQ](#18-faq)
+19. [Where to go next](#19-where-to-go-next)
+
 ---
 
 ## 1. What Skills v2 is
@@ -183,8 +205,8 @@ Rules that matter in practice:
 - Defaults are applied first, then the object is validated.
 - Defaults must themselves be valid (`E_PARAM_DEFAULT_INVALID` at load).
 - Unknown properties are rejected when `additionalProperties: false`.
-- String values are capped at 8,192 chars, arrays at 64 items, unless a
-  smaller `maxLength` applies.
+- String values are capped at 8,192 chars unless `maxLength` is smaller;
+  arrays at 64 items.
 - Values are inert data: `{{ }}` inside a user-supplied value is never
   re-evaluated.
 
@@ -353,8 +375,8 @@ importers are intersected; if they cannot agree you get
 
 ## 12. Trust, integrity, and signatures
 
-- A source is **verified** when its directory digest matches the lockfile
-  (registry sources additionally need a valid signature).
+- A source is **verified** when its directory digest matches the lockfile.
+  Registry signatures are checked separately by `skills verify`.
 - An unverified **inline** import is downgraded to lazy: you get a warning
   and a placeholder comment instead of the content. This is the safe default;
   `strictTrust: true` makes it a hard error instead.
@@ -416,7 +438,7 @@ and contradictory directives in an import closure (JSON-only vs prose,
 terse vs exhaustive).
 
 A minimal GitHub Actions pipeline (the repo's own `.github/workflows/ci.yml`
-runs the Rust tests on Linux, Windows, and macOS):
+runs `cargo fmt --check` and the Rust test suite on Linux, Windows, and macOS):
 
 ```yaml
 name: skills
