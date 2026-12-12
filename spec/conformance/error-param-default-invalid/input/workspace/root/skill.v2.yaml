@@ -1,0 +1,11 @@
+name: root
+description: conformance root
+version: "1.0.0"
+format: "2.1"
+params:
+  type: object
+  properties:
+    x:
+      type: string
+      enum: [a]
+      default: b

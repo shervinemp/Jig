@@ -62,14 +62,26 @@ fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
         *session_ctx().lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
     }
     let response = match method {
-        "initialize" => ok_response(
-            id,
-            json!({
-                "protocolVersion": params.get("protocolVersion").cloned().unwrap_or_else(|| json!("2024-11-05")),
-                "capabilities": { "tools": { "listChanged": false } },
-                "serverInfo": { "name": "skills-v2", "version": env!("CARGO_PKG_VERSION") }
-            }),
-        ),
+        "initialize" => {
+            let supported = ["2025-06-18", "2025-03-26", "2024-11-05"];
+            let requested = params
+                .get("protocolVersion")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let version = if supported.contains(&requested) {
+                requested
+            } else {
+                "2025-06-18"
+            };
+            ok_response(
+                id,
+                json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": { "name": "skills-v2", "version": env!("CARGO_PKG_VERSION") }
+                }),
+            )
+        }
         "ping" => ok_response(id, json!({})),
         "tools/list" => ok_response(id, json!({ "tools": tool_definitions() })),
         "tools/call" => match call_tool(root, &params) {

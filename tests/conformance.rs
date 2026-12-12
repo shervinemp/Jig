@@ -44,10 +44,15 @@ fn run_case(dir: &Path) -> Result<(), String> {
     options.lockfile =
         lockfile::load(&workspace.join("skills.lock.json")).map_err(|e| e.to_string())?;
 
-    let result = compile_skill(&workspace.join(skill_name), params, &ctx, &options);
+    let result = compile_skill(&workspace.join(skill_name), params.clone(), &ctx, &options);
     match case["expect"].as_str().unwrap_or("ok") {
         "ok" => {
             let compiled = result.map_err(|e| format!("unexpected error: {e}"))?;
+            let second = compile_skill(&workspace.join(skill_name), params, &ctx, &options)
+                .map_err(|e| format!("unexpected error on second compile: {e}"))?;
+            if second.markdown != compiled.markdown {
+                return Err("output is not deterministic across two compiles".to_string());
+            }
             let path = dir.join("expected").join("output.md");
             let expected = fs::read_to_string(&path)
                 .map_err(|e| format!("{e}\n--- actual ---\n{}", compiled.markdown))?;

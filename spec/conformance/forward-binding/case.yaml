@@ -1,0 +1,4 @@
+skill: root
+params:
+  level: high
+expect: ok

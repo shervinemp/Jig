@@ -1,0 +1,6 @@
+skill: root
+params:
+  tier: standard
+  tags: [security]
+  name: Ada
+expect: ok

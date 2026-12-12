@@ -1,0 +1,14 @@
+name: root
+description: conformance root
+version: "1.0.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    on:
+      type: boolean
+      default: true
+    x:
+      type: string
+      default: X
