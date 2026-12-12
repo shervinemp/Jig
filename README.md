@@ -3,6 +3,11 @@
 Design and reference material for a deterministic, composable superset of the
 [agentskills.io](https://agentskills.io) skill format.
 
+> **Naming note:** "Skills v2" is a working name for an independent, draft superset
+> profile of the agentskills.io format. It is not an official version of the Agent
+> Skills standard and is not endorsed by its maintainers. "v1" in these documents
+> refers to the published agentskills.io format; "v2" refers to this profile.
+
 ## Contents
 
 - `docs/GUIDE.md` - the practical guide: concepts, quick start, templates, ctx,

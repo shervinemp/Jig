@@ -5,6 +5,9 @@ Version 2.1 (draft). Supersedes 2.0-rc1. Normative keywords follow RFC 2119
 
 ## 1. Scope & Conformance
 
+Terminology: "v1" means the published agentskills.io format; "v2" means this
+independent draft profile, which is not an official version of that standard.
+
 This specification defines:
 
 - the **skill source format**: `SKILL.md` plus optional `skill.v2.yaml` and
