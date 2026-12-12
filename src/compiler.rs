@@ -15,6 +15,10 @@ use crate::manifest::{load_skill, Skill};
 use crate::params::{apply_defaults, check_schema, validate, validate_defaults};
 use crate::template::render_template;
 
+const MAX_IMPORTS: usize = 32;
+const WARN_TOKENS: usize = 5_000;
+const MAX_TOKENS: usize = 32_000;
+
 pub struct CompileOptions {
     pub workspace_root: PathBuf,
     pub lockfile: Option<Lockfile>,
@@ -24,7 +28,12 @@ pub struct CompileOptions {
 
 impl CompileOptions {
     pub fn new(workspace_root: PathBuf) -> Self {
-        Self { workspace_root, lockfile: None, strict_trust: false, max_depth: 3 }
+        Self {
+            workspace_root,
+            lockfile: None,
+            strict_trust: false,
+            max_depth: 3,
+        }
     }
 }
 
@@ -59,7 +68,11 @@ fn canonicalize(text: &str) -> String {
 fn sha256_hex(text: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(text.as_bytes());
-    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn resolve_reference(reference: &str, declaring: &Path, root: &Path) -> Result<PathBuf> {
@@ -70,23 +83,30 @@ fn resolve_reference(reference: &str, declaring: &Path, root: &Path) -> Result<P
         ));
     };
     let joined = declaring.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
-    let canonical = joined.canonicalize().map_err(|e| {
-        SkillError::new("E_IMPORT_NOT_FOUND", format!("{}: {e}", joined.display()))
-    })?;
+    let canonical = joined
+        .canonicalize()
+        .map_err(|e| SkillError::new("E_IMPORT_NOT_FOUND", format!("{}: {e}", joined.display())))?;
     let root = root
         .canonicalize()
         .map_err(|e| SkillError::new("E_FS_ERROR", format!("{}: {e}", root.display())))?;
     if !canonical.starts_with(&root) {
         return Err(SkillError::new(
             "E_PATH_ESCAPE",
-            format!("{} escapes the workspace root {}", canonical.display(), root.display()),
+            format!(
+                "{} escapes the workspace root {}",
+                canonical.display(),
+                root.display()
+            ),
         ));
     }
     Ok(canonical)
 }
 
 fn trust_for(target: &Path, options: &CompileOptions) -> Result<String> {
-    let key = format!("path:{}", relative_identity(target, &options.workspace_root));
+    let key = format!(
+        "path:{}",
+        relative_identity(target, &options.workspace_root)
+    );
     let digest = dir_digest(target)?;
     if let Some(lockfile) = &options.lockfile {
         if let Some(entry) = lockfile.sources.get(&key) {
@@ -103,6 +123,14 @@ fn references_include(template: &str, alias: &str) -> bool {
         || template.contains(&format!("include '{alias}'"))
 }
 
+fn ctx_major(version: &str) -> u64 {
+    version
+        .split('.')
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
 pub fn compile_skill(
     skill_dir: &Path,
     params: Value,
@@ -110,7 +138,28 @@ pub fn compile_skill(
     options: &CompileOptions,
 ) -> Result<Compiled> {
     let skill = load_skill(skill_dir)?;
-    let ResolvedCtx { ctx, defaulted, dropped } = resolve_ctx(host_ctx);
+    let ResolvedCtx {
+        ctx,
+        defaulted,
+        dropped,
+    } = resolve_ctx(host_ctx);
+    if skill.is_v2 {
+        if let Some(min) = &skill.ctx_req {
+            let host_version = ctx.get("ctxVersion").and_then(Value::as_str).unwrap_or("?");
+            if ctx_major(host_version) < ctx_major(min) {
+                if skill.ctx_fallback == "degrade" {
+                    eprintln!(
+                        "warning: skill requires ctx {min}, host provides {host_version}; degrading"
+                    );
+                } else {
+                    return Err(SkillError::new(
+                        "E_CTX_TOO_OLD",
+                        format!("skill requires ctx {min}, host provides {host_version}"),
+                    ));
+                }
+            }
+        }
+    }
     let mut params = params;
     if skill.is_v2 {
         if let Some(schema) = &skill.params {
@@ -136,6 +185,16 @@ pub fn compile_skill(
         &root_tools,
     )?;
     let markdown = canonicalize(&markdown);
+    let tokens = markdown.chars().count() / 4;
+    if tokens > MAX_TOKENS {
+        return Err(SkillError::new(
+            "E_TOKEN_BUDGET",
+            format!("compiled output is ~{tokens} tokens, above the {MAX_TOKENS} hard cap"),
+        ));
+    }
+    if tokens > WARN_TOKENS {
+        eprintln!("warning: W_TOKEN_BUDGET: compiled output is ~{tokens} tokens");
+    }
     let ctx_json = serde_json::to_string(&ctx).unwrap_or_default();
     let provenance = json!({
         "compiler": format!("skills-v2 {}", env!("CARGO_PKG_VERSION")),
@@ -147,7 +206,10 @@ pub fn compile_skill(
         "params": params,
         "imports": provenance_imports,
     });
-    Ok(Compiled { markdown, provenance })
+    Ok(Compiled {
+        markdown,
+        provenance,
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -172,6 +234,15 @@ fn compile_node(
         return Err(SkillError::new(
             "E_IMPORT_DEPTH",
             format!("import depth exceeds {}", options.max_depth),
+        ));
+    }
+    if skill.imports.len() > MAX_IMPORTS {
+        return Err(SkillError::new(
+            "E_LIMIT_EXCEEDED",
+            format!(
+                "{} imports, above the {MAX_IMPORTS} limit",
+                skill.imports.len()
+            ),
         ));
     }
     stack.push(identity);
@@ -199,9 +270,7 @@ fn compile_node(
             let mut rendered = Map::new();
             for (key, value) in bound {
                 let out = match value {
-                    Value::String(s) => {
-                        Value::String(render_template(s, &scope, &HashMap::new())?)
-                    }
+                    Value::String(s) => Value::String(render_template(s, &scope, &HashMap::new())?),
                     other => other.clone(),
                 };
                 rendered.insert(key.clone(), out);
@@ -264,7 +333,11 @@ fn compile_node(
         } else {
             lazy.push((
                 alias.clone(),
-                if child.is_v2 { Some(child.version.clone()) } else { None },
+                if child.is_v2 {
+                    Some(child.version.clone())
+                } else {
+                    None
+                },
                 import.reference.clone(),
             ));
         }

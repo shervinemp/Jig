@@ -86,7 +86,10 @@ fn contains(container: &TVal, item: &TVal) -> Result<bool> {
     match container {
         TVal::V(Value::String(s)) => match item {
             TVal::V(Value::String(x)) => Ok(s.contains(x.as_str())),
-            _ => Err(err("E_TEMPLATE_TYPE", "string membership requires a string")),
+            _ => Err(err(
+                "E_TEMPLATE_TYPE",
+                "string membership requires a string",
+            )),
         },
         TVal::V(Value::Array(a)) => Ok(match item {
             TVal::V(v) => a.contains(v),
@@ -96,14 +99,23 @@ fn contains(container: &TVal, item: &TVal) -> Result<bool> {
             TVal::V(Value::String(k)) => o.contains_key(k),
             _ => false,
         }),
-        _ => Err(err("E_TEMPLATE_TYPE", "'in' requires a string, array, or object")),
+        _ => Err(err(
+            "E_TEMPLATE_TYPE",
+            "'in' requires a string, array, or object",
+        )),
     }
 }
 
 fn scalar(value: &TVal) -> Result<String> {
     match value {
-        TVal::Undefined => Err(err("E_TEMPLATE_NULL_INTERP", "cannot interpolate an undefined value")),
-        TVal::V(Value::Null) => Err(err("E_TEMPLATE_NULL_INTERP", "cannot interpolate a null value")),
+        TVal::Undefined => Err(err(
+            "E_TEMPLATE_NULL_INTERP",
+            "cannot interpolate an undefined value",
+        )),
+        TVal::V(Value::Null) => Err(err(
+            "E_TEMPLATE_NULL_INTERP",
+            "cannot interpolate a null value",
+        )),
         TVal::V(Value::Bool(b)) => Ok(b.to_string()),
         TVal::V(Value::Number(n)) => {
             if let Some(i) = n.as_i64() {
@@ -228,7 +240,10 @@ fn tokenize_expr(src: &str) -> Result<Vec<ETok>> {
                 i += 1;
             }
             other => {
-                return Err(err("E_TEMPLATE_SYNTAX", format!("unexpected character {other:?}")))
+                return Err(err(
+                    "E_TEMPLATE_SYNTAX",
+                    format!("unexpected character {other:?}"),
+                ))
             }
         }
     }
@@ -247,7 +262,10 @@ impl EParser {
     }
 
     fn fail(&self, msg: &str) -> SkillError {
-        err("E_TEMPLATE_SYNTAX", format!("{msg} in expression {:?}", self.src))
+        err(
+            "E_TEMPLATE_SYNTAX",
+            format!("{msg} in expression {:?}", self.src),
+        )
     }
 
     fn expect_op(&mut self, c: char) -> Result<()> {
@@ -300,15 +318,27 @@ impl EParser {
         match self.peek() {
             Some(ETok::OpEq) => {
                 self.i += 1;
-                Ok(Expr::Cmp(CmpOp::Eq, Box::new(left), Box::new(self.parse_filter()?)))
+                Ok(Expr::Cmp(
+                    CmpOp::Eq,
+                    Box::new(left),
+                    Box::new(self.parse_filter()?),
+                ))
             }
             Some(ETok::OpNe) => {
                 self.i += 1;
-                Ok(Expr::Cmp(CmpOp::Ne, Box::new(left), Box::new(self.parse_filter()?)))
+                Ok(Expr::Cmp(
+                    CmpOp::Ne,
+                    Box::new(left),
+                    Box::new(self.parse_filter()?),
+                ))
             }
             Some(ETok::Name(n)) if n == "in" => {
                 self.i += 1;
-                Ok(Expr::Cmp(CmpOp::In, Box::new(left), Box::new(self.parse_filter()?)))
+                Ok(Expr::Cmp(
+                    CmpOp::In,
+                    Box::new(left),
+                    Box::new(self.parse_filter()?),
+                ))
             }
             Some(ETok::Name(n)) if n == "not" => {
                 self.i += 1;
@@ -317,7 +347,11 @@ impl EParser {
                     return Err(self.fail("expected 'in' after 'not'"));
                 }
                 self.i += 1;
-                Ok(Expr::Cmp(CmpOp::NotIn, Box::new(left), Box::new(self.parse_filter()?)))
+                Ok(Expr::Cmp(
+                    CmpOp::NotIn,
+                    Box::new(left),
+                    Box::new(self.parse_filter()?),
+                ))
             }
             _ => Ok(left),
         }
@@ -405,7 +439,11 @@ impl EParser {
 
 fn parse_expr(src: &str) -> Result<Expr> {
     let toks = tokenize_expr(src)?;
-    let mut parser = EParser { toks, i: 0, src: src.to_string() };
+    let mut parser = EParser {
+        toks,
+        i: 0,
+        src: src.to_string(),
+    };
     let node = parser.parse_or()?;
     if parser.i != parser.toks.len() {
         return Err(parser.fail("trailing tokens"));
@@ -489,13 +527,14 @@ fn eval(node: &Expr, scope: &Value) -> Result<TVal> {
                         return Err(err("E_TEMPLATE_SYNTAX", "lower takes no arguments"));
                     }
                     match &value {
-                        TVal::V(Value::String(s)) => {
-                            Ok(TVal::V(Value::String(s.to_lowercase())))
-                        }
+                        TVal::V(Value::String(s)) => Ok(TVal::V(Value::String(s.to_lowercase()))),
                         _ => Err(err("E_TEMPLATE_TYPE", "lower requires a string")),
                     }
                 }
-                other => Err(err("E_TEMPLATE_FILTER_UNKNOWN", format!("unknown filter {other:?}"))),
+                other => Err(err(
+                    "E_TEMPLATE_FILTER_UNKNOWN",
+                    format!("unknown filter {other:?}"),
+                )),
             }
         }
     }
@@ -506,8 +545,16 @@ fn eval(node: &Expr, scope: &Value) -> Result<TVal> {
 #[derive(Clone, Debug)]
 enum Tok {
     Text(String),
-    Expr { src: String, trim_l: bool, trim_r: bool },
-    Block { src: String, trim_l: bool, trim_r: bool },
+    Expr {
+        src: String,
+        trim_l: bool,
+        trim_r: bool,
+    },
+    Block {
+        src: String,
+        trim_l: bool,
+        trim_r: bool,
+    },
 }
 
 fn split_trims(raw: &str) -> (bool, bool, &str) {
@@ -533,8 +580,8 @@ fn scan(source: &str) -> Result<Vec<Tok>> {
             i += 1;
             continue;
         }
-        let is_expr = &source[i..i + 2] == "{{";
-        let is_block = &source[i..i + 2] == "{%";
+        let is_expr = bytes.get(i + 1) == Some(&b'{');
+        let is_block = bytes.get(i + 1) == Some(&b'%');
         if !is_expr && !is_block {
             i += 1;
             continue;
@@ -549,7 +596,11 @@ fn scan(source: &str) -> Result<Vec<Tok>> {
         }
         let (trim_l, trim_r, inner) = split_trims(&source[i + 2..end]);
         if is_expr {
-            toks.push(Tok::Expr { src: inner.to_string(), trim_l, trim_r });
+            toks.push(Tok::Expr {
+                src: inner.to_string(),
+                trim_l,
+                trim_r,
+            });
             i = end + 2;
             text_start = i;
             continue;
@@ -581,7 +632,11 @@ fn scan(source: &str) -> Result<Vec<Tok>> {
             text_start = i;
             continue;
         }
-        toks.push(Tok::Block { src: inner.to_string(), trim_l, trim_r });
+        toks.push(Tok::Block {
+            src: inner.to_string(),
+            trim_l,
+            trim_r,
+        });
         i = end + 2;
         text_start = i;
     }
@@ -670,7 +725,7 @@ fn trim_tokens(toks: &mut [Tok]) {
 }
 
 fn trim_spaces_tabs(s: &str) -> String {
-    s.trim_end_matches(|c| c == ' ' || c == '\t').to_string()
+    s.trim_end_matches([' ', '\t']).to_string()
 }
 
 // ---------------------------------------------------------------------- parse
@@ -859,16 +914,31 @@ mod tests {
     #[test]
     fn truthiness() {
         let scope = json!({"params": {"s": "0", "e": "", "z": 0}});
-        assert_eq!(render("{% if params.s %}yes{% endif %}", scope.clone()), "yes");
-        assert_eq!(render("{% if params.e %}yes{% else %}no{% endif %}", scope.clone()), "no");
-        assert_eq!(render("{% if params.z %}yes{% else %}no{% endif %}", scope), "no");
+        assert_eq!(
+            render("{% if params.s %}yes{% endif %}", scope.clone()),
+            "yes"
+        );
+        assert_eq!(
+            render("{% if params.e %}yes{% else %}no{% endif %}", scope.clone()),
+            "no"
+        );
+        assert_eq!(
+            render("{% if params.z %}yes{% else %}no{% endif %}", scope),
+            "no"
+        );
     }
 
     #[test]
     fn filters() {
         let scope = json!({"params": {"xs": ["a", "b"], "maybe": null}});
-        assert_eq!(render("{{ params.xs | join(\", \") }}", scope.clone()), "a, b");
-        assert_eq!(render("{{ params.maybe | default(\"x\") }}", scope.clone()), "x");
+        assert_eq!(
+            render("{{ params.xs | join(\", \") }}", scope.clone()),
+            "a, b"
+        );
+        assert_eq!(
+            render("{{ params.maybe | default(\"x\") }}", scope.clone()),
+            "x"
+        );
         assert_eq!(render("{{ \"ABC\" | lower }}", scope), "abc");
     }
 
@@ -886,7 +956,10 @@ mod tests {
     #[test]
     fn block_line_trimming() {
         assert_eq!(
-            render("a\n{% if params.x %}\nb\n{% endif %}\nc", json!({"params": {"x": true}})),
+            render(
+                "a\n{% if params.x %}\nb\n{% endif %}\nc",
+                json!({"params": {"x": true}})
+            ),
             "a\nb\nc"
         );
     }

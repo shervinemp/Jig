@@ -37,9 +37,12 @@ impl Entry {
 }
 
 fn relative_posix(path: &Path, root: &Path) -> Result<String> {
-    let rel = path
-        .strip_prefix(root)
-        .map_err(|_| err("E_PATH_ESCAPE", format!("{} escapes the workspace root", path.display())))?;
+    let rel = path.strip_prefix(root).map_err(|_| {
+        err(
+            "E_PATH_ESCAPE",
+            format!("{} escapes the workspace root", path.display()),
+        )
+    })?;
     let mut parts = Vec::new();
     for comp in rel.components() {
         match comp {
@@ -74,14 +77,20 @@ fn collect(dir: &Path, root: &Path, ignores: &[String], out: &mut Vec<Entry>) ->
         }
         if ft.is_symlink() {
             let target = fs::read_link(&path).map_err(|e| err("E_FS_ERROR", e.to_string()))?;
-            out.push(Entry::Link { rel, target: nfc(&target.to_string_lossy()) });
+            out.push(Entry::Link {
+                rel,
+                target: nfc(&target.to_string_lossy()),
+            });
         } else if ft.is_dir() {
             collect(&path, root, ignores, out)?;
         } else if ft.is_file() {
             let content = fs::read(&path).map_err(|e| err("E_FS_ERROR", e.to_string()))?;
             out.push(Entry::File { rel, content });
         } else {
-            return Err(err("E_UNSUPPORTED_FILE", format!("unsupported file type: {rel}")));
+            return Err(err(
+                "E_UNSUPPORTED_FILE",
+                format!("unsupported file type: {rel}"),
+            ));
         }
     }
     Ok(())

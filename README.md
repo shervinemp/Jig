@@ -47,8 +47,9 @@ server (`serve`).
 
 Known limits of the reference implementation: `git:` references parse per the spec but
 resolution is out of scope (path imports only); `pattern` matching and signature
-verification are left to hosts; contradiction lint currently covers unused imports and
-ctx-`unknown` fallthrough only.
+verification are left to hosts; the MCP server uses default ctx (no `_meta` session ctx
+yet); contradiction lint currently covers unused imports and ctx-`unknown` fallthrough
+only.
 
 ## Status
 

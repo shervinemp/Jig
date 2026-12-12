@@ -9,11 +9,19 @@ pub struct SkillError {
 
 impl SkillError {
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), path: None }
+        Self {
+            code,
+            message: message.into(),
+            path: None,
+        }
     }
 
     pub fn at(code: &'static str, path: impl Into<String>, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), path: Some(path.into()) }
+        Self {
+            code,
+            message: message.into(),
+            path: Some(path.into()),
+        }
     }
 }
 

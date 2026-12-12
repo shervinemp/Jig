@@ -58,7 +58,8 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
                 let (key, value) = kv
                     .split_once('=')
                     .ok_or_else(|| SkillError::new("E_CLI_USAGE", "--params needs key=value"))?;
-                out.params.insert(key.to_string(), Value::String(value.to_string()));
+                out.params
+                    .insert(key.to_string(), Value::String(value.to_string()));
             }
             "--skill" => {
                 i += 1;
@@ -70,11 +71,10 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
             }
             "--ctx" => {
                 i += 1;
-                out.ctx = Some(PathBuf::from(
-                    args.get(i)
-                        .cloned()
-                        .ok_or_else(|| SkillError::new("E_CLI_USAGE", "--ctx needs a file"))?,
-                ));
+                out.ctx =
+                    Some(PathBuf::from(args.get(i).cloned().ok_or_else(|| {
+                        SkillError::new("E_CLI_USAGE", "--ctx needs a file")
+                    })?));
             }
             other => out.root = PathBuf::from(other),
         }
@@ -203,12 +203,19 @@ fn cmd_lock(args: &[String]) -> Result<()> {
             let version = load_skill(&target).ok().map(|s| s.version);
             sources.insert(
                 key,
-                LockedSource { version, commit: None, integrity },
+                LockedSource {
+                    version,
+                    commit: None,
+                    integrity,
+                },
             );
         }
     }
 
-    let lockfile = skills_v2::lockfile::Lockfile { lockfile_version: 2, sources };
+    let lockfile = skills_v2::lockfile::Lockfile {
+        lockfile_version: 2,
+        sources,
+    };
     if common.check {
         if existing.lockfile_version != lockfile.lockfile_version
             || existing.sources != lockfile.sources

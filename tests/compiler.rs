@@ -61,7 +61,10 @@ fn lock_all(root: &Path) {
     }
     lockfile::save(
         &root.join("skills.lock.json"),
-        &lockfile::Lockfile { lockfile_version: 2, sources },
+        &lockfile::Lockfile {
+            lockfile_version: 2,
+            sources,
+        },
     )
     .unwrap();
 }
@@ -90,7 +93,9 @@ fn examples_compile_deterministically() {
 
     assert_eq!(first.markdown, second.markdown);
     assert_eq!(first.provenance, second.provenance);
-    assert!(first.markdown.contains("<!-- skill-import: owasp (1.3.4) trust: verified"));
+    assert!(first
+        .markdown
+        .contains("<!-- skill-import: owasp (1.3.4) trust: verified"));
     assert!(first.markdown.contains("**high** strictness"));
     assert!(first.markdown.contains("available-lazy-imports"));
     assert!(first.markdown.ends_with('\n'));
@@ -181,8 +186,13 @@ fn path_escape_is_rejected() {
         "imports:\n  outside:\n    ref: \"path:../../\"\n    mode: lazy\n",
         "x",
     );
-    let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &CompileOptions::new(ws.clone()))
-        .unwrap_err();
+    let err = compile_skill(
+        &ws.join("a"),
+        json!({}),
+        &host_ctx(),
+        &CompileOptions::new(ws.clone()),
+    )
+    .unwrap_err();
     assert_eq!(err.code, "E_PATH_ESCAPE");
     let _ = fs::remove_dir_all(&ws);
 }
@@ -202,10 +212,28 @@ fn tool_escalation_is_rejected() {
     write(&root.join("SKILL.tmpl.md"), "root");
     v1_skill(&ws, "child", "allowed-tools: shell_exec\n", "child body");
     lock_all(&ws);
-    let err = compile_skill(&root, json!({}), &host_ctx(), &CompileOptions::new(ws.clone()))
-        .unwrap_err();
+    let err = compile_skill(
+        &root,
+        json!({}),
+        &host_ctx(),
+        &CompileOptions::new(ws.clone()),
+    )
+    .unwrap_err();
     assert_eq!(err.code, "E_TOOL_ESCALATION");
     let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn template_multibyte_after_brace_does_not_panic() {
+    use skills_v2::template::render_template;
+    use std::collections::HashMap;
+    let out = render_template(
+        "{é {{ params.name }}",
+        &json!({ "params": { "name": "x" } }),
+        &HashMap::new(),
+    )
+    .unwrap();
+    assert_eq!(out, "{é x");
 }
 
 #[test]
@@ -217,8 +245,13 @@ fn ctx_defaults_render_unknown() {
         "",
         "{{ ctx.model.context_tier }} {% if ctx.model.reasoning_tier == \"unknown\" %}unknown-branch{% endif %}",
     );
-    let compiled =
-        compile_skill(&dir, json!({}), &host_ctx(), &CompileOptions::new(ws.clone())).unwrap();
+    let compiled = compile_skill(
+        &dir,
+        json!({}),
+        &host_ctx(),
+        &CompileOptions::new(ws.clone()),
+    )
+    .unwrap();
     assert_eq!(compiled.markdown, "unknown unknown-branch\n");
     let _ = fs::remove_dir_all(&ws);
 }

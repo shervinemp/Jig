@@ -28,8 +28,29 @@ fn perr(code: &'static str, path: &str, message: impl Into<String>) -> SkillErro
 
 pub fn check_schema(schema: &Value, path: &str) -> Result<()> {
     let Some(obj) = schema.as_object() else {
-        return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "param schema must be an object"));
+        return Err(perr(
+            "E_PARAM_SCHEMA_UNSUPPORTED",
+            path,
+            "param schema must be an object",
+        ));
     };
+    if let Some(props) = obj.get("properties").and_then(Value::as_object) {
+        if props.len() > 64 {
+            return Err(perr(
+                "E_LIMIT_EXCEEDED",
+                path,
+                "more than 64 params in one schema",
+            ));
+        }
+    }
+    let size = serde_json::to_string(schema).map(|s| s.len()).unwrap_or(0);
+    if size > 64 * 1024 {
+        return Err(perr(
+            "E_LIMIT_EXCEEDED",
+            path,
+            "param schema exceeds 64 KiB",
+        ));
+    }
     for key in obj.keys() {
         if !ALLOWED_KEYWORDS.contains(&key.as_str()) {
             return Err(perr(
@@ -47,18 +68,30 @@ pub fn check_schema(schema: &Value, path: &str) -> Result<()> {
     }
     if let Some(props) = obj.get("properties") {
         let Some(props) = props.as_object() else {
-            return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "properties must be a mapping"));
+            return Err(perr(
+                "E_PARAM_SCHEMA_UNSUPPORTED",
+                path,
+                "properties must be a mapping",
+            ));
         };
         for (name, sub) in props {
             check_schema(sub, &format!("{path}.properties.{name}"))?;
         }
         if let Some(required) = obj.get("required") {
             let Some(required) = required.as_array() else {
-                return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "required must be an array"));
+                return Err(perr(
+                    "E_PARAM_SCHEMA_UNSUPPORTED",
+                    path,
+                    "required must be an array",
+                ));
             };
             for name in required {
                 let Some(name) = name.as_str() else {
-                    return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "required entries must be strings"));
+                    return Err(perr(
+                        "E_PARAM_SCHEMA_UNSUPPORTED",
+                        path,
+                        "required entries must be strings",
+                    ));
                 };
                 if !props.contains_key(name) {
                     return Err(perr(
@@ -134,7 +167,11 @@ pub fn validate(schema: &Value, value: &Value, path: &str) -> Result<()> {
     }
     if let Some(options) = schema.get("enum").and_then(Value::as_array) {
         if !options.iter().any(|option| option == value) {
-            return Err(perr("E_PARAM_INVALID", path, "must be one of the enum values"));
+            return Err(perr(
+                "E_PARAM_INVALID",
+                path,
+                "must be one of the enum values",
+            ));
         }
     }
     if value.is_number() {
@@ -156,16 +193,21 @@ pub fn validate(schema: &Value, value: &Value, path: &str) -> Result<()> {
                 return Err(perr("E_PARAM_INVALID", path, format!("shorter than {min}")));
             }
         }
-        if let Some(max) = schema.get("maxLength").and_then(Value::as_u64) {
-            if (s.chars().count() as u64) > max {
-                return Err(perr("E_PARAM_INVALID", path, format!("longer than {max}")));
-            }
+        let max = schema
+            .get("maxLength")
+            .and_then(Value::as_u64)
+            .unwrap_or(8_192);
+        if (s.chars().count() as u64) > max {
+            return Err(perr("E_PARAM_INVALID", path, format!("longer than {max}")));
         }
         // Note: `pattern` validation requires an ECMA-262 engine; the reference
         // implementation accepts it and leaves matching to hosts that embed one.
     }
-    if let Some(items) = schema.get("items") {
-        if let Some(array) = value.as_array() {
+    if let Some(array) = value.as_array() {
+        if array.len() > 64 {
+            return Err(perr("E_PARAM_INVALID", path, "more than 64 items"));
+        }
+        if let Some(items) = schema.get("items") {
             for (i, item) in array.iter().enumerate() {
                 validate(items, item, &format!("{path}[{i}]"))?;
             }
@@ -250,7 +292,8 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_keywords() {
-        let schema = json!({"type": "object", "properties": {"x": {"type": "string", "format": "uri"}}});
+        let schema =
+            json!({"type": "object", "properties": {"x": {"type": "string", "format": "uri"}}});
         assert!(check_schema(&schema, "params").is_err());
     }
 }

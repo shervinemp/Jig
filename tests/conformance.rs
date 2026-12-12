@@ -49,9 +49,8 @@ fn run_case(dir: &Path) -> Result<(), String> {
         "ok" => {
             let compiled = result.map_err(|e| format!("unexpected error: {e}"))?;
             let path = dir.join("expected").join("output.md");
-            let expected = fs::read_to_string(&path).map_err(|e| {
-                format!("{e}\n--- actual ---\n{}", compiled.markdown)
-            })?;
+            let expected = fs::read_to_string(&path)
+                .map_err(|e| format!("{e}\n--- actual ---\n{}", compiled.markdown))?;
             let expected = expected.replace("\r\n", "\n");
             if expected != compiled.markdown {
                 return Err(format!(
@@ -62,13 +61,18 @@ fn run_case(dir: &Path) -> Result<(), String> {
             Ok(())
         }
         "error" => {
-            let error = result.map(|_| ()).map_err(|e| e).err().ok_or("expected an error, compilation succeeded")?;
+            let error = result
+                .err()
+                .ok_or("expected an error, compilation succeeded")?;
             let path = dir.join("expected").join("error.json");
-            let expected: Value = serde_json::from_str(
-                &fs::read_to_string(&path)
-                    .map_err(|_| format!("expected error {} ({:?}), no error.json", error.code, error.path))?,
-            )
-            .map_err(|e| e.to_string())?;
+            let expected: Value =
+                serde_json::from_str(&fs::read_to_string(&path).map_err(|_| {
+                    format!(
+                        "expected error {} ({:?}), no error.json",
+                        error.code, error.path
+                    )
+                })?)
+                .map_err(|e| e.to_string())?;
             if expected["code"] != Value::String(error.code.to_string()) {
                 return Err(format!(
                     "error code: expected {}, got {}",

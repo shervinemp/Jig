@@ -117,7 +117,10 @@ fn tool_definitions() -> Value {
 
 fn call_tool(root: &Path, params: &Value) -> Result<Value> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-    let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
     match name {
         "search_skills" => {
             let results = search_skills(root, &args)?;
@@ -140,7 +143,12 @@ fn param_summary(params: &Option<Value>) -> Value {
             let required: Vec<String> = schema
                 .get("required")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
                 .unwrap_or_default();
             for (name, sub) in props {
                 let mut entry = json!({
@@ -177,11 +185,20 @@ fn search_skills(root: &Path, args: &Value) -> Result<Value> {
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_lowercase();
-    let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).min(50) as usize;
+    let limit = args
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(10)
+        .min(50) as usize;
     let tags: Vec<String> = args
         .get("tags")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_lowercase).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_lowercase)
+                .collect()
+        })
         .unwrap_or_default();
     let lock = lockfile::load(&root.join("skills.lock.json"))?;
 
@@ -196,9 +213,7 @@ fn search_skills(root: &Path, args: &Value) -> Result<Value> {
         if !tags.is_empty() && !tags.iter().all(|tag| haystack.contains(tag)) {
             continue;
         }
-        let score = if query.is_empty() {
-            1.0
-        } else if skill.name.to_lowercase().contains(&query) {
+        let score = if query.is_empty() || skill.name.to_lowercase().contains(&query) {
             1.0
         } else {
             0.5
@@ -219,7 +234,10 @@ fn search_skills(root: &Path, args: &Value) -> Result<Value> {
         sb.partial_cmp(&sa)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| {
-                a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or(""))
+                a["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .cmp(b["name"].as_str().unwrap_or(""))
             })
     });
     results.truncate(limit);
@@ -233,7 +251,11 @@ fn load_skill_tool(root: &Path, args: &Value) -> Result<Value> {
         .ok_or_else(|| SkillError::new("E_PARAM_INVALID", "load_skill requires a name"))?;
     let dir = discover_skills(root)?
         .into_iter()
-        .find(|d| d.file_name().map(|n| n.to_string_lossy() == name).unwrap_or(false))
+        .find(|d| {
+            d.file_name()
+                .map(|n| n.to_string_lossy() == name)
+                .unwrap_or(false)
+        })
         .ok_or_else(|| SkillError::new("E_SKILL_NOT_FOUND", format!("no skill named {name:?}")))?;
     let skill = load_skill(&dir)?;
     let lock = lockfile::load(&root.join("skills.lock.json"))?;

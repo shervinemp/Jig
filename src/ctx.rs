@@ -42,7 +42,11 @@ pub fn resolve_ctx(host: &Value) -> ResolvedCtx {
     let mut defaulted = Vec::new();
     let mut dropped = Vec::new();
     let ctx = walk(&default_ctx(), Some(host), "", &mut defaulted, &mut dropped);
-    ResolvedCtx { ctx, defaulted, dropped }
+    ResolvedCtx {
+        ctx,
+        defaulted,
+        dropped,
+    }
 }
 
 fn walk(
@@ -66,7 +70,13 @@ fn walk(
                     Some(host_value) => {
                         out.insert(
                             key.clone(),
-                            walk(default_value, Some(host_value), &child_path, defaulted, dropped),
+                            walk(
+                                default_value,
+                                Some(host_value),
+                                &child_path,
+                                defaulted,
+                                dropped,
+                            ),
                         );
                     }
                     None => {
@@ -110,7 +120,9 @@ mod tests {
         assert_eq!(resolved.ctx["model"]["reasoning_tier"], "high");
         assert_eq!(resolved.ctx["model"]["context_tier"], "unknown");
         assert_eq!(resolved.ctx["ctxVersion"], "2.1");
-        assert!(resolved.defaulted.contains(&"model.context_tier".to_string()));
+        assert!(resolved
+            .defaulted
+            .contains(&"model.context_tier".to_string()));
         assert!(resolved.dropped.contains(&"future".to_string()));
     }
 

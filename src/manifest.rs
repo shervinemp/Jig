@@ -25,6 +25,7 @@ pub struct Skill {
     pub version: String,
     pub format: Option<String>,
     pub ctx_req: Option<String>,
+    pub ctx_fallback: String,
     pub params: Option<Value>,
     pub imports: BTreeMap<String, Import>,
     pub precedence: String,
@@ -60,9 +61,7 @@ fn required_str(manifest: &Value, key: &str) -> Result<String> {
         .get(key)
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| {
-            SkillError::at("E_MANIFEST_INVALID", key, "required manifest field missing")
-        })
+        .ok_or_else(|| SkillError::at("E_MANIFEST_INVALID", key, "required manifest field missing"))
 }
 
 fn parse_imports(value: Option<&Value>) -> Result<BTreeMap<String, Import>> {
@@ -107,7 +106,10 @@ fn parse_imports(value: Option<&Value>) -> Result<BTreeMap<String, Import>> {
                 reference,
                 mode,
                 params: obj.get("params").cloned(),
-                precedence: obj.get("precedence").and_then(Value::as_str).map(str::to_string),
+                precedence: obj
+                    .get("precedence")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             },
         );
     }
@@ -116,9 +118,8 @@ fn parse_imports(value: Option<&Value>) -> Result<BTreeMap<String, Import>> {
 
 pub fn load_skill(dir: &Path) -> Result<Skill> {
     let md_path = dir.join("SKILL.md");
-    let md = fs::read_to_string(&md_path).map_err(|e| {
-        SkillError::new("E_SKILL_NOT_FOUND", format!("{}: {e}", md_path.display()))
-    })?;
+    let md = fs::read_to_string(&md_path)
+        .map_err(|e| SkillError::new("E_SKILL_NOT_FOUND", format!("{}: {e}", md_path.display())))?;
     let (front, body) = split_frontmatter(&md);
     let fm = if front.trim().is_empty() {
         Value::Object(Default::default())
@@ -169,7 +170,15 @@ pub fn load_skill(dir: &Path) -> Result<Skill> {
             description,
             version,
             format: Some(format),
-            ctx_req: manifest.get("ctx").and_then(Value::as_str).map(str::to_string),
+            ctx_req: manifest
+                .get("ctx")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            ctx_fallback: manifest
+                .get("ctxFallback")
+                .and_then(Value::as_str)
+                .unwrap_or("error")
+                .to_string(),
             params: manifest.get("params").cloned(),
             imports: parse_imports(manifest.get("imports"))?,
             precedence: manifest
@@ -194,6 +203,7 @@ pub fn load_skill(dir: &Path) -> Result<Skill> {
         version: "0.0.0".to_string(),
         format: None,
         ctx_req: None,
+        ctx_fallback: "error".to_string(),
         params: None,
         imports: BTreeMap::new(),
         precedence: "root-first".to_string(),
