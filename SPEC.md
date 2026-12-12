@@ -550,9 +550,13 @@ Failure is a structured envelope so the model can repair in one turn:
 
 ### 13.3 Session ctx
 
-Capability name: `skills.v2/session-ctx`, carried in MCP `_meta`. When absent, the
-Section 6.3 defaults apply. Hosts that send it MUST send the complete static ctx
-object, never partial patches, so the cache key is well defined.
+Capability name: `skills.v2/session-ctx`, carried in MCP `_meta`. It is
+session-scoped: hosts SHOULD send it once (on `initialize`) and MAY resend it to
+replace the session value; servers MUST cache the latest value and MUST NOT require it
+on every call. Models MUST NOT be asked to author it - it is host-injected metadata,
+not a task param. When absent, the Section 6.3 defaults apply. Hosts that send it MUST
+send the complete static ctx object, never partial patches, so the cache key is well
+defined.
 
 ### 13.4 Authority placement
 

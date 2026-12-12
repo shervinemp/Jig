@@ -417,8 +417,10 @@ Harness configuration is one entry:
 }
 ```
 
-Hosts that know static context can pass it per call under
-`_meta["skills.v2/session-ctx"]` (the complete object, not a patch).
+Hosts that know static context pass it once under
+`_meta["skills.v2/session-ctx"]` (on `initialize` is enough - the server caches it for
+the session, and it can be resent to replace it). Send the complete object, not a patch,
+and never make the model author it.
 
 Recommended bootstrap rule for the repo's `AGENTS.md`:
 

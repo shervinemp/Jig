@@ -2,6 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 
 use serde_json::{json, Value};
 
@@ -43,12 +44,23 @@ fn ok_response(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
+fn session_ctx() -> &'static Mutex<Option<Value>> {
+    static SESSION_CTX: OnceLock<Mutex<Option<Value>>> = OnceLock::new();
+    SESSION_CTX.get_or_init(|| Mutex::new(None))
+}
+
 fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
     let Some(id) = request.get("id").cloned() else {
         return Ok(None); // notification
     };
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
+    if let Some(session) = params
+        .get("_meta")
+        .and_then(|meta| meta.get("skills.v2/session-ctx"))
+    {
+        *session_ctx().lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
+    }
     let response = match method {
         "initialize" => ok_response(
             id,
@@ -121,10 +133,10 @@ fn call_tool(root: &Path, params: &Value) -> Result<Value> {
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let host_ctx = params
-        .get("_meta")
-        .and_then(|meta| meta.get("skills.v2/session-ctx"))
-        .cloned()
+    let host_ctx = session_ctx()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
         .unwrap_or_else(|| json!({ "ctxVersion": "2.0" }));
     match name {
         "search_skills" => {
