@@ -621,4 +621,4 @@ Warnings: `W_CTX_UNKNOWN_FALLTHROUGH` (yes), `W_IMPORT_DOWNGRADED` (yes),
 - Ecosystem status claims from the source design document (SEP-2640 finalization, community servers, RFC numbers) were not independently verified; re-check before relying on them.
 - Integrity mismatch policy is undecided: the reference compiler downgrades an import whose digest no longer matches the lockfile instead of failing. Tamper-evidence argues for `E_INTEGRITY_MISMATCH`; developer ergonomics argue for a re-lock workflow.
 - Full ECMA-262 regex semantics require an engine the reference implementation does not embed.
-- `git:` resolution and Ed25519 signature verification are specified but not implemented.
+- Ed25519 signature verification is specified but not implemented; `git:` resolution is implemented by the reference compiler and requires `git` on PATH.

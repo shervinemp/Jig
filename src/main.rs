@@ -1,12 +1,11 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use skills_v2::compiler::{compile_skill, relative_identity, CompileOptions};
+use skills_v2::compiler::{compile_skill, lock_workspace, CompileOptions};
 use skills_v2::error::{Result, SkillError};
-use skills_v2::lockfile::{load as load_lockfile, save as save_lockfile, LockedSource};
+use skills_v2::lockfile::{load as load_lockfile, save as save_lockfile};
 use skills_v2::manifest::load_skill;
 
 fn main() {
@@ -24,7 +23,7 @@ fn run() -> Result<()> {
         Some("lint") => cmd_lint(&args[1..]),
         Some("serve") => cmd_serve(&args[1..]),
         _ => {
-            eprintln!("usage: skills <build|lock|lint> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
+            eprintln!("usage: skills <build|lock|lint|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
             std::process::exit(2);
         }
     }
@@ -182,40 +181,8 @@ fn cmd_lock(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
     let lock_path = common.root.join("skills.lock.json");
     let existing = load_lockfile(&lock_path)?.unwrap_or_default();
-
-    let mut sources = BTreeMap::new();
-    for dir in discover_skills(&common.root)? {
-        let skill = load_skill(&dir)?;
-        for import in skill.imports.values() {
-            let Some(rel) = import.reference.strip_prefix("path:") else {
-                eprintln!(
-                    "warning: skipping non-path import in reference implementation: {}",
-                    import.reference
-                );
-                continue;
-            };
-            let target = dir
-                .join(rel.replace('/', std::path::MAIN_SEPARATOR_STR))
-                .canonicalize()
-                .map_err(|e| SkillError::new("E_IMPORT_NOT_FOUND", e.to_string()))?;
-            let key = format!("path:{}", relative_identity(&target, &common.root));
-            let integrity = skills_v2::digest::dir_digest(&target)?;
-            let version = load_skill(&target).ok().map(|s| s.version);
-            sources.insert(
-                key,
-                LockedSource {
-                    version,
-                    commit: None,
-                    integrity,
-                },
-            );
-        }
-    }
-
-    let lockfile = skills_v2::lockfile::Lockfile {
-        lockfile_version: 2,
-        sources,
-    };
+    let options = CompileOptions::new(common.root.clone());
+    let lockfile = lock_workspace(&common.root, &options)?;
     if common.check {
         if existing.lockfile_version != lockfile.lockfile_version
             || existing.sources != lockfile.sources

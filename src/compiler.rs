@@ -1,7 +1,9 @@
-//! Deterministic compiler pipeline (spec Sections 1-7).
+//! Deterministic compiler pipeline (spec Sections 1-9).
 
 use std::collections::HashMap;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -10,8 +12,8 @@ use unicode_normalization::UnicodeNormalization;
 use crate::ctx::{resolve_ctx, ResolvedCtx};
 use crate::digest::dir_digest;
 use crate::error::{Result, SkillError};
-use crate::lockfile::Lockfile;
-use crate::manifest::{load_skill, Skill};
+use crate::lockfile::{LockedSource, Lockfile};
+use crate::manifest::{discover_skills, load_skill, Skill};
 use crate::params::{apply_defaults, check_schema, validate, validate_defaults};
 use crate::template::render_template;
 
@@ -25,6 +27,8 @@ pub struct CompileOptions {
     pub lockfile: Option<Lockfile>,
     pub strict_trust: bool,
     pub max_depth: usize,
+    /// Override for the git remote base URL (tests use a local file:// remote).
+    pub git_base: Option<String>,
 }
 
 impl CompileOptions {
@@ -34,6 +38,7 @@ impl CompileOptions {
             lockfile: None,
             strict_trust: false,
             max_depth: 3,
+            git_base: None,
         }
     }
 }
@@ -42,6 +47,17 @@ impl CompileOptions {
 pub struct Compiled {
     pub markdown: String,
     pub provenance: Value,
+}
+
+/// A resolved import: where its files are, its canonical identity, and the
+/// git commit when applicable.
+#[derive(Clone, Debug)]
+pub struct ResolvedSource {
+    pub dir: PathBuf,
+    pub identity: String,
+    pub commit: Option<String>,
+    /// Resolved tag version for git sources, None for path imports or non-tag refs.
+    pub version: Option<String>,
 }
 
 pub fn relative_identity(path: &Path, root: &Path) -> String {
@@ -76,47 +92,372 @@ fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-fn resolve_reference(reference: &str, declaring: &Path, root: &Path) -> Result<PathBuf> {
-    let Some(rel) = reference.strip_prefix("path:") else {
+// ------------------------------------------------------------------ references
+
+struct GitRef {
+    host: String,
+    repo: String,
+    skill_path: String,
+    ref_spec: String,
+}
+
+fn valid_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '~'))
+}
+
+fn parse_git_ref(reference: &str) -> Result<GitRef> {
+    let rest = reference.strip_prefix("git:").unwrap_or(reference);
+    let (source, ref_spec) = rest.rsplit_once('@').ok_or_else(|| {
+        SkillError::new(
+            "E_REF_SYNTAX",
+            format!("git reference needs @ref: {reference}"),
+        )
+    })?;
+    let (repo_full, skill_path) = source.split_once("//").ok_or_else(|| {
+        SkillError::new(
+            "E_REF_SYNTAX",
+            format!("git reference needs // before the skill path: {reference}"),
+        )
+    })?;
+    let (host, repo) = repo_full.split_once('/').ok_or_else(|| {
+        SkillError::new(
+            "E_REF_SYNTAX",
+            format!("git reference needs a host and repo: {reference}"),
+        )
+    })?;
+    if !host.split('.').all(valid_segment) || !repo.split('/').all(valid_segment) {
         return Err(SkillError::new(
-            "E_REF_UNSUPPORTED",
-            format!("reference implementation supports path: imports only: {reference}"),
+            "E_REF_SYNTAX",
+            format!("invalid git reference: {reference}"),
         ));
-    };
-    let joined = declaring.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
-    let canonical = joined
-        .canonicalize()
-        .map_err(|e| SkillError::new("E_IMPORT_NOT_FOUND", format!("{}: {e}", joined.display())))?;
-    let root = root
-        .canonicalize()
-        .map_err(|e| SkillError::new("E_FS_ERROR", format!("{}: {e}", root.display())))?;
-    if !canonical.starts_with(&root) {
+    }
+    let skill_path = skill_path.trim_matches('/');
+    if !skill_path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .all(valid_segment)
+    {
         return Err(SkillError::new(
-            "E_PATH_ESCAPE",
+            "E_REF_SYNTAX",
+            format!("invalid skill path: {reference}"),
+        ));
+    }
+    if ref_spec.is_empty() {
+        return Err(SkillError::new(
+            "E_REF_SYNTAX",
+            format!("empty ref: {reference}"),
+        ));
+    }
+    Ok(GitRef {
+        host: host.to_lowercase(),
+        repo: repo.to_string(),
+        skill_path: skill_path.to_string(),
+        ref_spec: ref_spec.to_string(),
+    })
+}
+
+// --------------------------------------------------------------------- git cli
+
+fn run_git(dir: Option<&Path>, args: &[&str]) -> Result<Vec<u8>> {
+    let mut command = Command::new("git");
+    if let Some(dir) = dir {
+        command.arg("-C").arg(dir);
+    }
+    let output = command
+        .args(args)
+        .output()
+        .map_err(|e| SkillError::new("E_GIT_ERROR", format!("failed to run git: {e}")))?;
+    if !output.status.success() {
+        return Err(SkillError::new(
+            "E_GIT_ERROR",
             format!(
-                "{} escapes the workspace root {}",
-                canonical.display(),
-                root.display()
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
             ),
         ));
     }
-    Ok(canonical)
+    Ok(output.stdout)
 }
 
-fn trust_for(target: &Path, options: &CompileOptions) -> Result<String> {
-    let key = format!(
-        "path:{}",
-        relative_identity(target, &options.workspace_root)
-    );
-    let digest = dir_digest(target)?;
+fn run_git_text(dir: Option<&Path>, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&run_git(dir, args)?).into_owned())
+}
+
+fn repo_cache_dir(root: &Path, git: &GitRef) -> PathBuf {
+    let mut path = root.join(".skills-cache").join("git").join(&git.host);
+    for segment in git.repo.split('/') {
+        path = path.join(segment);
+    }
+    path
+}
+
+fn remote_url(git: &GitRef, base: Option<&str>) -> String {
+    match base {
+        Some(base) => format!("{}/{}/{}", base.trim_end_matches('/'), git.host, git.repo),
+        None => format!("https://{}/{}", git.host, git.repo),
+    }
+}
+
+fn ensure_repo_cache(git: &GitRef, options: &CompileOptions) -> Result<PathBuf> {
+    let cache = repo_cache_dir(&options.workspace_root, git);
+    let url = remote_url(git, options.git_base.as_deref());
+    if cache.join("HEAD").exists() {
+        run_git(
+            Some(&cache),
+            &["fetch", "--quiet", "--tags", "--prune", "origin"],
+        )?;
+    } else {
+        if let Some(parent) = cache.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let cache_text = cache.to_string_lossy().to_string();
+        run_git(None, &["clone", "--bare", "--quiet", &url, &cache_text])?;
+    }
+    Ok(cache)
+}
+
+fn parse_semver_tag(tag: &str) -> Option<(u64, u64, u64)> {
+    let text = tag.strip_prefix('v').unwrap_or(tag);
+    let core = text.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn satisfies(version: (u64, u64, u64), range: &str) -> bool {
+    let range = range.trim();
+    if range == "*" {
+        return true;
+    }
+    if let Some(rest) = range.strip_prefix('^') {
+        let Some(base) = parse_semver_tag(rest) else {
+            return false;
+        };
+        return if base.0 > 0 {
+            version >= base && version.0 == base.0
+        } else if base.1 > 0 {
+            version >= base && version.0 == 0 && version.1 == base.1
+        } else {
+            version >= base && version.0 == 0 && version.1 == 0 && version.2 == base.2
+        };
+    }
+    if let Some(rest) = range.strip_prefix('~') {
+        let Some(base) = parse_semver_tag(rest) else {
+            return false;
+        };
+        return version >= base && version.0 == base.0 && version.1 == base.1;
+    }
+    match parse_semver_tag(range) {
+        Some(base) => version == base,
+        None => false,
+    }
+}
+
+fn resolve_git_ref(cache: &Path, ref_spec: &str) -> Result<(Option<String>, String)> {
+    if let Some(branch) = ref_spec.strip_prefix("branch:") {
+        for candidate in [
+            format!("refs/heads/{branch}"),
+            format!("refs/remotes/origin/{branch}"),
+        ] {
+            let verify = format!("{candidate}^{{commit}}");
+            if let Ok(out) = run_git_text(Some(cache), &["rev-parse", "--verify", &verify]) {
+                return Ok((None, out.trim().to_string()));
+            }
+        }
+        return Err(SkillError::new(
+            "E_IMPORT_NOT_FOUND",
+            format!("branch {branch:?} not found"),
+        ));
+    }
+    let sha = ref_spec.strip_prefix("sha:").unwrap_or(ref_spec);
+    if (7..=40).contains(&sha.len()) && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        let verify = format!("{sha}^{{commit}}");
+        let out = run_git_text(Some(cache), &["rev-parse", "--verify", &verify])?;
+        return Ok((None, out.trim().to_string()));
+    }
+    let tags = run_git_text(Some(cache), &["tag", "-l"])?;
+    let mut best: Option<((u64, u64, u64), String)> = None;
+    for tag in tags.lines().map(str::trim).filter(|t| !t.is_empty()) {
+        if let Some(version) = parse_semver_tag(tag) {
+            if satisfies(version, ref_spec)
+                && best.as_ref().map(|(b, _)| version > *b).unwrap_or(true)
+            {
+                best = Some((version, tag.to_string()));
+            }
+        }
+    }
+    let Some((version, tag)) = best else {
+        return Err(SkillError::new(
+            "E_IMPORT_VERSION_CONFLICT",
+            format!("no tag satisfies {ref_spec:?}"),
+        ));
+    };
+    let verify = format!("{tag}^{{commit}}");
+    let out = run_git_text(Some(cache), &["rev-parse", "--verify", &verify])?;
+    Ok((
+        Some(format!("{}.{}.{}", version.0, version.1, version.2)),
+        out.trim().to_string(),
+    ))
+}
+
+fn checkout_skill(cache: &Path, commit: &str, skill_path: &str, root: &Path) -> Result<PathBuf> {
+    let target = root
+        .join(".skills-cache")
+        .join("checkout")
+        .join(commit)
+        .join(skill_path);
+    if target.join("SKILL.md").is_file() {
+        return Ok(target);
+    }
+    let listing = if skill_path.is_empty() {
+        run_git_text(Some(cache), &["ls-tree", "-r", commit])?
+    } else {
+        run_git_text(Some(cache), &["ls-tree", "-r", commit, "--", skill_path])?
+    };
+    if listing.trim().is_empty() {
+        return Err(SkillError::new(
+            "E_IMPORT_NOT_FOUND",
+            format!("{skill_path:?} not found at {commit}"),
+        ));
+    }
+    let prefix = if skill_path.is_empty() {
+        String::new()
+    } else {
+        format!("{skill_path}/")
+    };
+    let parent = target.parent().unwrap_or(root);
+    fs::create_dir_all(parent)?;
+    let tmp = parent.join(format!(".tmp-{}", std::process::id()));
+    if tmp.exists() {
+        fs::remove_dir_all(&tmp)?;
+    }
+    for line in listing.lines().filter(|l| !l.trim().is_empty()) {
+        let Some((meta, file)) = line.split_once('\t') else {
+            continue;
+        };
+        let mode = meta.split_whitespace().next().unwrap_or("");
+        if mode == "120000" {
+            return Err(SkillError::new(
+                "E_UNSUPPORTED_FILE",
+                format!("symlink in imported skill: {file}"),
+            ));
+        }
+        let relative = file.strip_prefix(&prefix).unwrap_or(file);
+        let dest = tmp.join(relative);
+        if let Some(dir) = dest.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let blob = run_git(Some(cache), &["show", &format!("{commit}:{file}")])?;
+        fs::write(&dest, blob)?;
+    }
+    if target.exists() {
+        fs::remove_dir_all(&target)?;
+    }
+    fs::rename(&tmp, &target)?;
+    Ok(target)
+}
+
+/// Resolve an import reference (`path:` or `git:`) to a source directory.
+pub fn resolve_import(
+    reference: &str,
+    declaring: &Path,
+    options: &CompileOptions,
+) -> Result<ResolvedSource> {
+    let root = options.workspace_root.canonicalize().map_err(|e| {
+        SkillError::new(
+            "E_FS_ERROR",
+            format!("{}: {e}", options.workspace_root.display()),
+        )
+    })?;
+    if let Some(rel) = reference.strip_prefix("path:") {
+        let joined = declaring.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let canonical = joined.canonicalize().map_err(|e| {
+            SkillError::new("E_IMPORT_NOT_FOUND", format!("{}: {e}", joined.display()))
+        })?;
+        if !canonical.starts_with(&root) {
+            return Err(SkillError::new(
+                "E_PATH_ESCAPE",
+                format!(
+                    "{} escapes the workspace root {}",
+                    canonical.display(),
+                    root.display()
+                ),
+            ));
+        }
+        let identity = format!("path:{}", relative_identity(&canonical, &root));
+        return Ok(ResolvedSource {
+            dir: canonical,
+            identity,
+            commit: None,
+            version: None,
+        });
+    }
+    if reference.starts_with("git:") {
+        let git = parse_git_ref(reference)?;
+        let cache = ensure_repo_cache(&git, options)?;
+        let (version, commit) = resolve_git_ref(&cache, &git.ref_spec)?;
+        let dir = checkout_skill(&cache, &commit, &git.skill_path, &root)?;
+        let identity = format!("git:{}/{}//{}", git.host, git.repo, git.skill_path);
+        return Ok(ResolvedSource {
+            dir,
+            identity,
+            commit: Some(commit),
+            version,
+        });
+    }
+    Err(SkillError::new(
+        "E_REF_UNSUPPORTED",
+        format!("unsupported reference: {reference}"),
+    ))
+}
+
+fn trust_for_source(source: &ResolvedSource, options: &CompileOptions) -> Result<String> {
+    let digest = dir_digest(&source.dir)?;
     if let Some(lockfile) = &options.lockfile {
-        if let Some(entry) = lockfile.sources.get(&key) {
+        if let Some(entry) = lockfile.sources.get(&source.identity) {
             if entry.integrity == digest {
                 return Ok("verified".to_string());
             }
         }
     }
     Ok("unverified".to_string())
+}
+
+/// Resolve every import in the workspace and produce a fresh lockfile.
+pub fn lock_workspace(root: &Path, options: &CompileOptions) -> Result<Lockfile> {
+    let mut sources = std::collections::BTreeMap::new();
+    for dir in discover_skills(root)? {
+        let skill = load_skill(&dir)?;
+        for import in skill.imports.values() {
+            let source = resolve_import(&import.reference, &dir, options)?;
+            let integrity = dir_digest(&source.dir)?;
+            let version = source
+                .version
+                .clone()
+                .or_else(|| load_skill(&source.dir).ok().map(|child| child.version));
+            sources.insert(
+                source.identity,
+                LockedSource {
+                    version,
+                    commit: source.commit,
+                    integrity,
+                },
+            );
+        }
+    }
+    Ok(Lockfile {
+        lockfile_version: 2,
+        sources,
+    })
 }
 
 fn references_include(template: &str, alias: &str) -> bool {
@@ -259,8 +600,8 @@ fn compile_node(
     let mut lazy: Vec<(String, Option<String>, String)> = Vec::new();
 
     for (alias, import) in &skill.imports {
-        let target = resolve_reference(&import.reference, &skill.dir, &options.workspace_root)?;
-        let child = load_skill(&target)?;
+        let source = resolve_import(&import.reference, &skill.dir, options)?;
+        let child = load_skill(&source.dir)?;
         for tool in &child.allowed_tools {
             if !root_tools.contains(tool) {
                 return Err(SkillError::new(
@@ -293,7 +634,7 @@ fn compile_node(
             }
         }
 
-        let trust = trust_for(&target, options)?;
+        let trust = trust_for_source(&source, options)?;
         let mut mode = import.mode.clone();
         if mode == "inline" && trust != "verified" {
             if options.strict_trust {
@@ -352,7 +693,9 @@ fn compile_node(
         provenance.push(json!({
             "alias": alias,
             "ref": import.reference,
+            "source": source.identity,
             "version": child.version,
+            "commit": source.commit,
             "trust": trust,
             "mode": mode,
             "precedence": precedence,

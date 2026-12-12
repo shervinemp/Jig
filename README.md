@@ -43,11 +43,10 @@ quarantine placeholders, tool-permission monotonicity), the restricted template 
 canonical output, provenance, the canonical directory digest, and a 2-tool MCP stdio
 server (`serve`).
 
-Known limits of the reference implementation: `git:` references parse per the spec but
-resolution is out of scope (path imports only); `pattern` matching and signature
-verification are left to hosts; the MCP server uses default ctx (no `_meta` session ctx
-yet); contradiction lint currently covers unused imports and ctx-`unknown` fallthrough
-only.
+Known limits of the reference implementation: signature verification is left to hosts;
+`git:` resolution requires `git` on PATH (tested against a local remote); the MCP
+server accepts `_meta` session ctx; contradiction lint currently covers unused imports
+and ctx-`unknown` fallthrough only.
 
 ## Status
 

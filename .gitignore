@@ -1,4 +1,5 @@
 /target
 /dist
 /examples/dist
+/.skills-cache
 *.tmp

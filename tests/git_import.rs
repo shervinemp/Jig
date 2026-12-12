@@ -1,0 +1,122 @@
+//! End-to-end git import resolution against a local file:// remote.
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::json;
+use skills_v2::compiler::{compile_skill, lock_workspace, CompileOptions};
+use skills_v2::lockfile;
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("skills-v2-git-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(path: &Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let status = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .status()
+        .unwrap();
+    assert!(status.success(), "git {args:?} failed");
+}
+
+fn have_git() -> bool {
+    Command::new("git")
+        .arg("--version")
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+#[test]
+fn git_import_resolves_pins_and_inlines() {
+    if !have_git() {
+        eprintln!("git not available; skipping");
+        return;
+    }
+    let base = temp_dir("import");
+    let ws = base.join("workspace");
+    let remotes = base.join("remotes");
+    let repo = remotes.join("github.com").join("acme").join("skills");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["config", "user.email", "t@example.com"]);
+    git(&repo, &["config", "user.name", "t"]);
+
+    let greet = repo.join("tools").join("greet").join("SKILL.md");
+    write(
+        &greet,
+        "---\nname: greet\ndescription: greeting v1\n---\nHello v1\n",
+    );
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "v1"]);
+    git(&repo, &["tag", "v1.0.0"]);
+    write(
+        &greet,
+        "---\nname: greet\ndescription: greeting v2\n---\nHello v2\n",
+    );
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "v2"]);
+    git(&repo, &["tag", "v1.1.0"]);
+
+    let skill = ws.join("root");
+    write(
+        &skill.join("SKILL.md"),
+        "---\nname: root\ndescription: t\n---\nfallback\n",
+    );
+    write(
+        &skill.join("skill.v2.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nimports:\n  greet:\n    ref: \"git:github.com/acme/skills//tools/greet@^1.0.0\"\n    mode: inline\n",
+    );
+    write(&skill.join("SKILL.tmpl.md"), "{% include \"greet\" %}\n");
+
+    let git_base = format!(
+        "file:///{}",
+        remotes.display().to_string().replace('\\', "/")
+    );
+    let mut options = CompileOptions::new(ws.clone());
+    options.git_base = Some(git_base);
+
+    // No lockfile yet: the import is unverified, so it must be downgraded.
+    let downgraded =
+        compile_skill(&skill, json!({}), &json!({ "ctxVersion": "2.0" }), &options).unwrap();
+    assert!(downgraded.markdown.contains("downgraded (unverified)"));
+
+    // Lock, then compile again: verified and inlined at the max satisfying tag.
+    let lock = lock_workspace(&ws, &options).unwrap();
+    let key = "git:github.com/acme/skills//tools/greet";
+    let entry = lock
+        .sources
+        .get(key)
+        .unwrap_or_else(|| panic!("missing lock entry {key}: {lock:?}"));
+    assert_eq!(entry.version.as_deref(), Some("1.1.0"));
+    assert!(entry.commit.is_some());
+    lockfile::save(&ws.join("skills.lock.json"), &lock).unwrap();
+
+    let mut locked_options = options.clone();
+    locked_options.lockfile = lockfile::load(&ws.join("skills.lock.json")).unwrap();
+    let compiled = compile_skill(
+        &skill,
+        json!({}),
+        &json!({ "ctxVersion": "2.0" }),
+        &locked_options,
+    )
+    .unwrap();
+    assert!(compiled.markdown.contains("Hello v2"));
+    assert!(compiled.markdown.contains("trust: verified"));
+    let imports = compiled.provenance["imports"].as_array().unwrap();
+    assert_eq!(imports[0]["source"], key);
+    assert!(imports[0]["commit"].is_string());
+
+    let _ = fs::remove_dir_all(&base);
+}
