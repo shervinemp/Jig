@@ -1,0 +1,12 @@
+name: helper
+description: conformance helper
+version: "1.2.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    strictness:
+      type: string
+      enum: [low, medium, high]
+      default: low

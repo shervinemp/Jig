@@ -1,0 +1,11 @@
+name: root
+description: conformance required param
+version: "1.0.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  required: [framework]
+  properties:
+    framework:
+      type: string

@@ -1,0 +1,224 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+use skills_v2::compiler::{compile_skill, relative_identity, CompileOptions};
+use skills_v2::digest::dir_digest;
+use skills_v2::lockfile::{self, LockedSource};
+use skills_v2::manifest::{discover_skills, load_skill};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("skills-v2-it-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(path: &Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+fn v1_skill(root: &Path, name: &str, front: &str, body: &str) -> PathBuf {
+    let dir = root.join(name);
+    write(
+        &dir.join("SKILL.md"),
+        &format!("---\nname: {name}\ndescription: test skill\n{front}---\n{body}"),
+    );
+    dir
+}
+
+fn v2_skill(root: &Path, name: &str, manifest_extra: &str, template: &str) -> PathBuf {
+    let dir = root.join(name);
+    write(
+        &dir.join("SKILL.md"),
+        &format!("---\nname: {name}\ndescription: test skill\n---\nv1 fallback\n"),
+    );
+    write(
+        &dir.join("skill.v2.yaml"),
+        &format!(
+            "name: {name}\ndescription: test skill\nversion: \"1.0.0\"\nformat: \"2.1\"\n{manifest_extra}"
+        ),
+    );
+    write(&dir.join("SKILL.tmpl.md"), template);
+    dir
+}
+
+/// Lock every discovered skill so imports count as verified.
+fn lock_all(root: &Path) {
+    let mut sources = BTreeMap::new();
+    for dir in discover_skills(root).unwrap() {
+        let skill = load_skill(&dir).unwrap();
+        sources.insert(
+            format!("path:{}", relative_identity(&dir, root)),
+            LockedSource {
+                version: Some(skill.version),
+                commit: None,
+                integrity: dir_digest(&dir).unwrap(),
+            },
+        );
+    }
+    lockfile::save(
+        &root.join("skills.lock.json"),
+        &lockfile::Lockfile { lockfile_version: 2, sources },
+    )
+    .unwrap();
+}
+
+fn host_ctx() -> Value {
+    json!({ "ctxVersion": "2.0" })
+}
+
+fn examples_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .canonicalize()
+        .unwrap()
+}
+
+#[test]
+fn examples_compile_deterministically() {
+    let root = examples_root();
+    let dir = root.join("api-security-audit");
+    let params = json!({ "framework": "fastapi", "severity": "high" });
+    let mut options = CompileOptions::new(root.clone());
+    options.lockfile = lockfile::load(&root.join("skills.lock.json")).unwrap();
+
+    let first = compile_skill(&dir, params.clone(), &host_ctx(), &options).unwrap();
+    let second = compile_skill(&dir, params, &host_ctx(), &options).unwrap();
+
+    assert_eq!(first.markdown, second.markdown);
+    assert_eq!(first.provenance, second.provenance);
+    assert!(first.markdown.contains("<!-- skill-import: owasp (1.3.4) trust: verified"));
+    assert!(first.markdown.contains("**high** strictness"));
+    assert!(first.markdown.contains("available-lazy-imports"));
+    assert!(first.markdown.ends_with('\n'));
+}
+
+#[test]
+fn missing_required_param_fails_fast() {
+    let root = examples_root();
+    let err = compile_skill(
+        &root.join("api-security-audit"),
+        json!({}),
+        &host_ctx(),
+        &CompileOptions::new(root.clone()),
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "E_PARAM_INVALID");
+    assert_eq!(err.path.as_deref(), Some("params.framework"));
+}
+
+#[test]
+fn unverified_import_downgrades_to_lazy() {
+    let root = examples_root();
+    let compiled = compile_skill(
+        &root.join("api-security-audit"),
+        json!({ "framework": "fastapi" }),
+        &host_ctx(),
+        &CompileOptions::new(root.clone()), // no lockfile: nothing is verified
+    )
+    .unwrap();
+    assert!(compiled.markdown.contains("downgraded (unverified)"));
+    assert!(!compiled.markdown.contains("end-skill-import: owasp"));
+    assert!(compiled.markdown.contains("- `owasp`"));
+}
+
+#[test]
+fn import_cycle_is_detected() {
+    let ws = temp_dir("cycle");
+    v2_skill(
+        &ws,
+        "a",
+        "imports:\n  b:\n    ref: \"path:../b\"\n    mode: inline\n",
+        "{% include \"b\" %}",
+    );
+    v2_skill(
+        &ws,
+        "b",
+        "imports:\n  a:\n    ref: \"path:../a\"\n    mode: inline\n",
+        "{% include \"a\" %}",
+    );
+    lock_all(&ws);
+    let mut options = CompileOptions::new(ws.clone());
+    options.lockfile = lockfile::load(&ws.join("skills.lock.json")).unwrap();
+    let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &options).unwrap_err();
+    assert_eq!(err.code, "E_IMPORT_CYCLE");
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn import_depth_is_enforced() {
+    let ws = temp_dir("depth");
+    let names = ["a", "b", "c", "d", "e"];
+    for (i, name) in names.iter().enumerate() {
+        let (extra, template) = if i + 1 < names.len() {
+            let next = names[i + 1];
+            (
+                format!("imports:\n  {next}:\n    ref: \"path:../{next}\"\n    mode: inline\n"),
+                format!("{{% include \"{next}\" %}}"),
+            )
+        } else {
+            (String::new(), "leaf".to_string())
+        };
+        v2_skill(&ws, name, &extra, &template);
+    }
+    lock_all(&ws);
+    let mut options = CompileOptions::new(ws.clone());
+    options.lockfile = lockfile::load(&ws.join("skills.lock.json")).unwrap();
+    let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &options).unwrap_err();
+    assert_eq!(err.code, "E_IMPORT_DEPTH");
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn path_escape_is_rejected() {
+    let ws = temp_dir("escape");
+    v2_skill(
+        &ws,
+        "a",
+        "imports:\n  outside:\n    ref: \"path:../../\"\n    mode: lazy\n",
+        "x",
+    );
+    let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &CompileOptions::new(ws.clone()))
+        .unwrap_err();
+    assert_eq!(err.code, "E_PATH_ESCAPE");
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn tool_escalation_is_rejected() {
+    let ws = temp_dir("tools");
+    let root = ws.join("root");
+    write(
+        &root.join("SKILL.md"),
+        "---\nname: root\ndescription: t\nallowed-tools: file_read\n---\nfallback\n",
+    );
+    write(
+        &root.join("skill.v2.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: lazy\n",
+    );
+    write(&root.join("SKILL.tmpl.md"), "root");
+    v1_skill(&ws, "child", "allowed-tools: shell_exec\n", "child body");
+    lock_all(&ws);
+    let err = compile_skill(&root, json!({}), &host_ctx(), &CompileOptions::new(ws.clone()))
+        .unwrap_err();
+    assert_eq!(err.code, "E_TOOL_ESCALATION");
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn ctx_defaults_render_unknown() {
+    let ws = temp_dir("ctx");
+    let dir = v2_skill(
+        &ws,
+        "s",
+        "",
+        "{{ ctx.model.context_tier }} {% if ctx.model.reasoning_tier == \"unknown\" %}unknown-branch{% endif %}",
+    );
+    let compiled =
+        compile_skill(&dir, json!({}), &host_ctx(), &CompileOptions::new(ws.clone())).unwrap();
+    assert_eq!(compiled.markdown, "unknown unknown-branch\n");
+    let _ = fs::remove_dir_all(&ws);
+}

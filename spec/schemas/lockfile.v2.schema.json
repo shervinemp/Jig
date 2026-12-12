@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skills.example/schemas/lockfile.v2.schema.json",
+  "title": "skills.lock.json (lockfileVersion 2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["lockfileVersion", "sources"],
+  "properties": {
+    "lockfileVersion": { "const": 2 },
+    "sources": {
+      "type": "object",
+      "description": "Keyed by canonical source identity (spec Section 4), not by range string.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["integrity"],
+        "properties": {
+          "version": { "type": "string" },
+          "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "integrity": {
+            "type": "string",
+            "pattern": "^sha256-[A-Za-z0-9+/]+={0,2}$",
+            "description": "SRI-format canonical directory digest (spec Section 6)."
+          }
+        }
+      }
+    }
+  }
+}

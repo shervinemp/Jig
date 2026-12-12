@@ -1,0 +1,42 @@
+# Skills v2 sidecar manifest - see spec/v2.1-draft.md
+name: api-security-audit
+description: Audits REST API endpoints for auth, injection, and validation flaws. Use when reviewing backend routes or preparing a security review.
+version: "1.2.0"
+format: "2.1"
+ctx: "2"
+
+params:
+  type: object
+  additionalProperties: false
+  required: [framework]
+  properties:
+    framework:
+      type: string
+      enum: [fastapi, express, rails]
+      description: Target web framework to audit.
+    severity:
+      type: string
+      enum: [low, medium, high]
+      default: medium
+      description: Minimum finding severity to report.
+    include_fixes:
+      type: boolean
+      default: true
+
+requires:
+  ctx_capabilities:
+    tools: [file_read, search_code]
+
+imports:
+  owasp:
+    ref: "path:../shared/owasp-api"
+    mode: inline
+    params:
+      strictness: "{{ params.severity }}"
+  sarif:
+    ref: "path:../shared/sarif-output"
+    mode: lazy
+    # A remote source would use, e.g.:
+    # ref: "git:github.com/acme/skills//owasp-api@^1.3.0"
+
+precedence: root-first

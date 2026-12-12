@@ -1,0 +1,17 @@
+[package]
+name = "skills-v2"
+version = "0.1.0"
+edition = "2021"
+description = "Reference compiler for the Skills v2 format (draft)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+base64 = "0.22"
+unicode-normalization = "0.1"
+
+[[bin]]
+name = "skills"
+path = "src/main.rs"

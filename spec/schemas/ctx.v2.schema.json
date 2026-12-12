@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skills.example/schemas/ctx.v2.schema.json",
+  "title": "Skills v2 static ctx payload",
+  "description": "Static host context (spec Section 1.3). Unknown fields are ignored for forward compatibility; dynamic session data MUST NOT appear here.",
+  "$comment": "context_tier boundaries: small < 64k tokens; medium 64k-256k inclusive; large > 256k.",
+  "type": "object",
+  "required": ["ctxVersion"],
+  "additionalProperties": true,
+  "properties": {
+    "ctxVersion": { "type": "string", "pattern": "^2(\\.\\d+)?$" },
+    "model": {
+      "type": "object",
+      "properties": {
+        "reasoning_tier": { "enum": ["fast", "standard", "high", "unknown"], "default": "unknown" },
+        "context_tier": { "enum": ["small", "medium", "large", "unknown"], "default": "unknown" },
+        "id": {
+          "type": "string",
+          "default": "unknown",
+          "description": "For provenance and logging only. Templates MUST NOT branch on it."
+        }
+      }
+    },
+    "workspace": {
+      "type": "object",
+      "properties": {
+        "languages": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "frameworks": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "package_managers": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "has_git": { "type": "boolean", "default": false }
+      }
+    },
+    "env": {
+      "type": "object",
+      "properties": {
+        "runtime": { "enum": ["ide", "cli", "ci", "chat", "unknown"], "default": "unknown" },
+        "network": { "enum": ["none", "restricted", "full", "unknown"], "default": "unknown" },
+        "trust": {
+          "enum": ["sandbox", "local", "ci", "unknown"],
+          "default": "unknown",
+          "description": "ctx 2.1 addition: execution trust level of the host."
+        }
+      }
+    },
+    "locale": {
+      "type": "string",
+      "default": "unknown",
+      "description": "ctx 2.1 addition; BCP 47 tag when known."
+    },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "tools": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "subagents": { "type": "boolean", "default": false },
+        "mcp_prompts": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

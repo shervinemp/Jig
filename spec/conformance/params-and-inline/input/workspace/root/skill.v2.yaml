@@ -1,0 +1,22 @@
+name: root
+description: conformance root
+version: "1.0.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  required: [framework]
+  properties:
+    framework:
+      type: string
+      enum: [a, b]
+    severity:
+      type: string
+      enum: [low, medium, high]
+      default: medium
+imports:
+  helper:
+    ref: "path:../helper"
+    mode: inline
+    params:
+      strictness: "{{ params.severity }}"

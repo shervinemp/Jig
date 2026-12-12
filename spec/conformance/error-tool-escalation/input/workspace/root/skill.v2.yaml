@@ -1,0 +1,8 @@
+name: root
+description: conformance tool root
+version: "1.0.0"
+format: "2.1"
+imports:
+  child:
+    ref: "path:../child"
+    mode: lazy

@@ -1,0 +1,11 @@
+//! Skills v2 reference compiler library.
+
+pub mod compiler;
+pub mod ctx;
+pub mod digest;
+pub mod error;
+pub mod lockfile;
+pub mod manifest;
+pub mod mcp;
+pub mod params;
+pub mod template;

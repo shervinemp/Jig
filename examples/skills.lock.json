@@ -1,0 +1,13 @@
+{
+  "lockfileVersion": 2,
+  "sources": {
+    "path:shared/owasp-api": {
+      "version": "1.3.4",
+      "integrity": "sha256-GtcVkw7JvVzegGQeNZEQvasxm1SEDnVuo50POfjTfZE="
+    },
+    "path:shared/sarif-output": {
+      "version": "0.0.0",
+      "integrity": "sha256-KJpETXd5XGJmnfpB1jEXEd5F8ukOPappeIEX0kxwkXQ="
+    }
+  }
+}

@@ -1,0 +1,8 @@
+name: b
+description: conformance cycle b
+version: "1.0.0"
+format: "2.1"
+imports:
+  a:
+    ref: "path:../a"
+    mode: inline

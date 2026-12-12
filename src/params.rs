@@ -1,0 +1,256 @@
+//! Constrained params schema: checks, defaults, validation (spec Section 8).
+
+use serde_json::Value;
+
+use crate::error::{Result, SkillError};
+
+pub const ALLOWED_KEYWORDS: &[&str] = &[
+    "type",
+    "properties",
+    "required",
+    "enum",
+    "default",
+    "minimum",
+    "maximum",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "items",
+    "additionalProperties",
+    "description",
+];
+
+const TYPE_NAMES: &[&str] = &["string", "number", "integer", "boolean", "array", "object"];
+
+fn perr(code: &'static str, path: &str, message: impl Into<String>) -> SkillError {
+    SkillError::at(code, path, message)
+}
+
+pub fn check_schema(schema: &Value, path: &str) -> Result<()> {
+    let Some(obj) = schema.as_object() else {
+        return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "param schema must be an object"));
+    };
+    for key in obj.keys() {
+        if !ALLOWED_KEYWORDS.contains(&key.as_str()) {
+            return Err(perr(
+                "E_PARAM_SCHEMA_UNSUPPORTED",
+                path,
+                format!("unsupported keyword {key:?}"),
+            ));
+        }
+    }
+    if let Some(t) = obj.get("type") {
+        let ok = t.as_str().map(|s| TYPE_NAMES.contains(&s)).unwrap_or(false);
+        if !ok {
+            return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "bad type"));
+        }
+    }
+    if let Some(props) = obj.get("properties") {
+        let Some(props) = props.as_object() else {
+            return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "properties must be a mapping"));
+        };
+        for (name, sub) in props {
+            check_schema(sub, &format!("{path}.properties.{name}"))?;
+        }
+        if let Some(required) = obj.get("required") {
+            let Some(required) = required.as_array() else {
+                return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "required must be an array"));
+            };
+            for name in required {
+                let Some(name) = name.as_str() else {
+                    return Err(perr("E_PARAM_SCHEMA_UNSUPPORTED", path, "required entries must be strings"));
+                };
+                if !props.contains_key(name) {
+                    return Err(perr(
+                        "E_PARAM_SCHEMA_UNSUPPORTED",
+                        path,
+                        format!("required names undefined property {name:?}"),
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(items) = obj.get("items") {
+        check_schema(items, &format!("{path}.items"))?;
+    }
+    Ok(())
+}
+
+pub fn apply_defaults(schema: &Value, value: &Value) -> Value {
+    let typ = schema.get("type").and_then(Value::as_str);
+    match typ {
+        Some("object") if value.is_object() => {
+            let mut out = value.as_object().cloned().unwrap_or_default();
+            if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                for (name, sub) in props {
+                    if let Some(current) = out.get(name).cloned() {
+                        out.insert(name.clone(), apply_defaults(sub, &current));
+                    } else if let Some(default) = sub.get("default") {
+                        out.insert(name.clone(), apply_defaults(sub, default));
+                    }
+                }
+            }
+            Value::Object(out)
+        }
+        Some("array") if value.is_array() => match schema.get("items") {
+            Some(items) => Value::Array(
+                value
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| apply_defaults(items, item))
+                    .collect(),
+            ),
+            None => value.clone(),
+        },
+        _ => {
+            if value.is_null() {
+                if let Some(default) = schema.get("default") {
+                    return default.clone();
+                }
+            }
+            value.clone()
+        }
+    }
+}
+
+fn type_ok(typ: &str, value: &Value) -> bool {
+    match typ {
+        "string" => value.is_string(),
+        "number" => value.is_number(),
+        "integer" => value.as_i64().is_some() || value.as_u64().is_some(),
+        "boolean" => value.is_boolean(),
+        "array" => value.is_array(),
+        "object" => value.is_object(),
+        _ => false,
+    }
+}
+
+pub fn validate(schema: &Value, value: &Value, path: &str) -> Result<()> {
+    if let Some(t) = schema.get("type").and_then(Value::as_str) {
+        if !type_ok(t, value) {
+            return Err(perr("E_PARAM_INVALID", path, format!("expected {t}")));
+        }
+    }
+    if let Some(options) = schema.get("enum").and_then(Value::as_array) {
+        if !options.iter().any(|option| option == value) {
+            return Err(perr("E_PARAM_INVALID", path, "must be one of the enum values"));
+        }
+    }
+    if value.is_number() {
+        let n = value.as_f64().unwrap_or(0.0);
+        if let Some(min) = schema.get("minimum").and_then(Value::as_f64) {
+            if n < min {
+                return Err(perr("E_PARAM_INVALID", path, format!("must be >= {min}")));
+            }
+        }
+        if let Some(max) = schema.get("maximum").and_then(Value::as_f64) {
+            if n > max {
+                return Err(perr("E_PARAM_INVALID", path, format!("must be <= {max}")));
+            }
+        }
+    }
+    if let Some(s) = value.as_str() {
+        if let Some(min) = schema.get("minLength").and_then(Value::as_u64) {
+            if (s.chars().count() as u64) < min {
+                return Err(perr("E_PARAM_INVALID", path, format!("shorter than {min}")));
+            }
+        }
+        if let Some(max) = schema.get("maxLength").and_then(Value::as_u64) {
+            if (s.chars().count() as u64) > max {
+                return Err(perr("E_PARAM_INVALID", path, format!("longer than {max}")));
+            }
+        }
+        // Note: `pattern` validation requires an ECMA-262 engine; the reference
+        // implementation accepts it and leaves matching to hosts that embed one.
+    }
+    if let Some(items) = schema.get("items") {
+        if let Some(array) = value.as_array() {
+            for (i, item) in array.iter().enumerate() {
+                validate(items, item, &format!("{path}[{i}]"))?;
+            }
+        }
+    }
+    if let Some(obj) = value.as_object() {
+        if let Some(required) = schema.get("required").and_then(Value::as_array) {
+            for name in required {
+                let name = name.as_str().unwrap_or("");
+                if !obj.contains_key(name) {
+                    return Err(perr(
+                        "E_PARAM_INVALID",
+                        &format!("{path}.{name}"),
+                        "required property missing",
+                    ));
+                }
+            }
+        }
+        let props = schema.get("properties").and_then(Value::as_object);
+        for (name, item) in obj {
+            match props.and_then(|p| p.get(name)) {
+                Some(sub) => validate(sub, item, &format!("{path}.{name}"))?,
+                None if schema.get("additionalProperties") == Some(&Value::Bool(false)) => {
+                    return Err(perr(
+                        "E_PARAM_INVALID",
+                        &format!("{path}.{name}"),
+                        format!("unexpected property {name:?}"),
+                    ))
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_defaults(schema: &Value, path: &str) -> Result<()> {
+    if let Some(default) = schema.get("default") {
+        if let Err(exc) = validate(schema, default, path) {
+            return Err(perr(
+                "E_PARAM_DEFAULT_INVALID",
+                path,
+                format!("default does not validate: {}", exc.message),
+            ));
+        }
+    }
+    if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+        for (name, sub) in props {
+            validate_defaults(sub, &format!("{path}.{name}"))?;
+        }
+    }
+    if let Some(items) = schema.get("items") {
+        validate_defaults(items, &format!("{path}[]"))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn defaults_and_validation() {
+        let schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["framework"],
+            "properties": {
+                "framework": {"type": "string", "enum": ["fastapi", "express"]},
+                "severity": {"type": "string", "enum": ["low", "high"], "default": "low"}
+            }
+        });
+        check_schema(&schema, "params").unwrap();
+        validate_defaults(&schema, "params").unwrap();
+        let value = apply_defaults(&schema, &json!({"framework": "fastapi"}));
+        assert_eq!(value, json!({"framework": "fastapi", "severity": "low"}));
+        validate(&schema, &value, "params").unwrap();
+        let bad = apply_defaults(&schema, &json!({"framework": "rails"}));
+        assert!(validate(&schema, &bad, "params").is_err());
+    }
+
+    #[test]
+    fn rejects_unsupported_keywords() {
+        let schema = json!({"type": "object", "properties": {"x": {"type": "string", "format": "uri"}}});
+        assert!(check_schema(&schema, "params").is_err());
+    }
+}
