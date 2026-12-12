@@ -19,6 +19,7 @@ const MAX_IMPORTS: usize = 32;
 const WARN_TOKENS: usize = 5_000;
 const MAX_TOKENS: usize = 32_000;
 
+#[derive(Clone)]
 pub struct CompileOptions {
     pub workspace_root: PathBuf,
     pub lockfile: Option<Lockfile>,
@@ -138,6 +139,12 @@ pub fn compile_skill(
     options: &CompileOptions,
 ) -> Result<Compiled> {
     let skill = load_skill(skill_dir)?;
+    let options_owned = {
+        let mut clone = options.clone();
+        clone.strict_trust = clone.strict_trust || skill.strict_trust;
+        clone
+    };
+    let options = &options_owned;
     let ResolvedCtx {
         ctx,
         defaulted,

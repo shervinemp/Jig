@@ -33,6 +33,7 @@ fn mcp_stdio_roundtrip() {
         r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_skills","arguments":{"query":"owasp"}}}"#,
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"owasp-api","params":{"strictness":"high"}}}}"#,
         r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit"}}}"#,
+        r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit","params":{"framework":"fastapi"}},"_meta":{"skills.v2/session-ctx":{"ctxVersion":"2.0","model":{"reasoning_tier":"standard"}}}}}"#,
     ];
     {
         let mut stdin = child.stdin.take().unwrap();
@@ -45,7 +46,7 @@ fn mcp_stdio_roundtrip() {
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 4, "notifications get no response: {text}");
+    assert_eq!(lines.len(), 5, "notifications get no response: {text}");
 
     let init: Value = serde_json::from_str(lines[0]).unwrap();
     assert_eq!(init["result"]["serverInfo"]["name"], "skills-v2");
@@ -64,4 +65,8 @@ fn mcp_stdio_roundtrip() {
     let error = bad["result"]["content"][0]["text"].as_str().unwrap();
     assert!(error.contains("E_PARAM_INVALID"));
     assert!(error.contains("params.framework"));
+
+    let ctx_load: Value = serde_json::from_str(lines[4]).unwrap();
+    let markdown = ctx_load["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(markdown.contains("Follow this exact sequence per file"));
 }

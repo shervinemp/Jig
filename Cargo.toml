@@ -7,10 +7,11 @@ description = "Reference compiler for the Skills v2 format (draft)"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml = "0.9"
 sha2 = "0.10"
 base64 = "0.22"
 unicode-normalization = "0.1"
+regex = "1"
+serde_yaml_ng = "0.10.0"
 
 [[bin]]
 name = "skills"

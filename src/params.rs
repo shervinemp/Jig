@@ -106,6 +106,15 @@ pub fn check_schema(schema: &Value, path: &str) -> Result<()> {
     if let Some(items) = obj.get("items") {
         check_schema(items, &format!("{path}.items"))?;
     }
+    if let Some(pattern) = obj.get("pattern").and_then(Value::as_str) {
+        regex::Regex::new(pattern).map_err(|e| {
+            perr(
+                "E_PARAM_SCHEMA_UNSUPPORTED",
+                path,
+                format!("invalid pattern: {e}"),
+            )
+        })?;
+    }
     Ok(())
 }
 
@@ -200,8 +209,24 @@ pub fn validate(schema: &Value, value: &Value, path: &str) -> Result<()> {
         if (s.chars().count() as u64) > max {
             return Err(perr("E_PARAM_INVALID", path, format!("longer than {max}")));
         }
-        // Note: `pattern` validation requires an ECMA-262 engine; the reference
-        // implementation accepts it and leaves matching to hosts that embed one.
+        if let Some(pattern) = schema.get("pattern").and_then(Value::as_str) {
+            // Note: the Rust regex dialect is a subset of ECMA-262; divergence is
+            // documented in the spec.
+            let re = regex::Regex::new(pattern).map_err(|e| {
+                perr(
+                    "E_PARAM_SCHEMA_UNSUPPORTED",
+                    path,
+                    format!("invalid pattern: {e}"),
+                )
+            })?;
+            if !re.is_match(s) {
+                return Err(perr(
+                    "E_PARAM_INVALID",
+                    path,
+                    format!("does not match {pattern:?}"),
+                ));
+            }
+        }
     }
     if let Some(array) = value.as_array() {
         if array.len() > 64 {
@@ -295,5 +320,12 @@ mod tests {
         let schema =
             json!({"type": "object", "properties": {"x": {"type": "string", "format": "uri"}}});
         assert!(check_schema(&schema, "params").is_err());
+    }
+
+    #[test]
+    fn pattern_is_enforced() {
+        let schema = json!({"type": "string", "pattern": "^[a-z]+$"});
+        validate(&schema, &json!("abc"), "params").unwrap();
+        assert!(validate(&schema, &json!("ABC"), "params").is_err());
     }
 }

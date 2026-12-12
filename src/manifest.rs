@@ -36,7 +36,7 @@ pub struct Skill {
 }
 
 fn yaml_json(text: &str) -> Result<Value> {
-    let yaml: serde_yaml::Value = serde_yaml::from_str(text)
+    let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(text)
         .map_err(|e| SkillError::new("E_YAML_UNSUPPORTED", e.to_string()))?;
     serde_json::to_value(yaml).map_err(|e| SkillError::new("E_MANIFEST_INVALID", e.to_string()))
 }

@@ -121,6 +121,11 @@ fn call_tool(root: &Path, params: &Value) -> Result<Value> {
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    let host_ctx = params
+        .get("_meta")
+        .and_then(|meta| meta.get("skills.v2/session-ctx"))
+        .cloned()
+        .unwrap_or_else(|| json!({ "ctxVersion": "2.0" }));
     match name {
         "search_skills" => {
             let results = search_skills(root, &args)?;
@@ -128,7 +133,7 @@ fn call_tool(root: &Path, params: &Value) -> Result<Value> {
                 "content": [{ "type": "text", "text": serde_json::to_string_pretty(&results)? }]
             }))
         }
-        "load_skill" => load_skill_tool(root, &args),
+        "load_skill" => load_skill_tool(root, &args, &host_ctx),
         other => Err(SkillError::new(
             "E_TOOL_UNKNOWN",
             format!("unknown tool {other:?}"),
@@ -244,7 +249,7 @@ fn search_skills(root: &Path, args: &Value) -> Result<Value> {
     Ok(Value::Array(results))
 }
 
-fn load_skill_tool(root: &Path, args: &Value) -> Result<Value> {
+fn load_skill_tool(root: &Path, args: &Value, host_ctx: &Value) -> Result<Value> {
     let name = args
         .get("name")
         .and_then(Value::as_str)
@@ -276,7 +281,7 @@ fn load_skill_tool(root: &Path, args: &Value) -> Result<Value> {
     let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
     let mut options = CompileOptions::new(root.to_path_buf());
     options.lockfile = lock;
-    let compiled = compile_skill(&dir, params, &json!({ "ctxVersion": "2.0" }), &options)?;
+    let compiled = compile_skill(&dir, params, host_ctx, &options)?;
     Ok(json!({
         "content": [{ "type": "text", "text": compiled.markdown }],
         "structuredContent": {

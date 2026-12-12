@@ -21,7 +21,7 @@ fn fixture_dirs(base: &Path) -> Vec<PathBuf> {
 
 fn read_case(dir: &Path) -> Value {
     let text = fs::read_to_string(dir.join("case.yaml")).unwrap();
-    let yaml: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+    let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(&text).unwrap();
     serde_json::to_value(yaml).unwrap()
 }
 
