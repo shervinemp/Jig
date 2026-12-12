@@ -103,7 +103,7 @@ Machine-readable schema: `spec/schemas/skill.v2.schema.json`.
 | `strictTrust` | boolean | no | Upgrade unverified-import downgrades to errors |
 | `params` | schema | no | Section 5 |
 | `requires.ctx_capabilities.tools` | string[] | no | Canonical capability names |
-| `imports.<alias>` | object | no | `ref` (required), `mode` (`inline`/`lazy`, required), `params`, `precedence` |
+| `imports.<alias>` | object | no | `ref` (required), `mode` (`inline`/`lazy`, required), `params`, `forward`, `precedence` |
 
 Unknown fields are `E_MANIFEST_INVALID`. At most 32 imports. Import `params` values
 are templates rendered in the parent scope before validation against the imported
@@ -357,6 +357,32 @@ fixture reproduces byte-for-byte.
 - `lazy`: not inlined. The compiled output gets a compact reference entry with the
   alias, pinned source, and resolved version so the model can call `load_skill`.
 
+### 9.1.1 Param forwarding
+
+An import MAY declare `forward` to pass parent params into the child by name:
+
+```yaml
+imports:
+  owasp:
+    ref: "..."
+    mode: inline
+    forward: [strictness]                  # child strictness := parent strictness
+  sarif:
+    ref: "..."
+    mode: lazy
+    forward: { format: output_format }      # child format := parent output_format
+```
+
+Binding precedence: explicit `params` > `forward` > child defaults. Forwarding only
+fills values the child did not receive explicitly; a missing parent value is skipped
+and the child default applies. The parent MUST declare every forwarded source param
+in its own schema, so the wrapper interface stays local and reviewable.
+
+Deliberately NOT part of the format: namespaced params (`owasp.strictness`) and
+`forward: all`. Both trade reviewability for a few saved lines. Schema inheritance
+(`wraps` / `include`) is an authoring-time operation (Section 11), never a runtime
+merge.
+
 ### 9.2 Reference grammar
 
 ```
@@ -507,6 +533,7 @@ and `skills.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
 |---|---|
 | `skills build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
 | `skills build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
+| `skills wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. |
 | `skills lint` | Section 12. |
 
 Recommended CI pipeline: `lock --check` → `verify` → `build --check` → conformance suite.

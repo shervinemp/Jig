@@ -13,6 +13,7 @@ pub struct Import {
     pub reference: String,
     pub mode: String,
     pub params: Option<Value>,
+    pub forward: Option<Value>,
     pub precedence: Option<String>,
 }
 
@@ -100,12 +101,28 @@ fn parse_imports(value: Option<&Value>) -> Result<BTreeMap<String, Import>> {
                 "mode must be inline or lazy",
             ));
         }
+        let forward = obj.get("forward").cloned();
+        if let Some(forward) = &forward {
+            let ok = match forward {
+                Value::Array(items) => items.iter().all(Value::is_string),
+                Value::Object(map) => map.values().all(Value::is_string),
+                _ => false,
+            };
+            if !ok {
+                return Err(SkillError::at(
+                    "E_MANIFEST_INVALID",
+                    format!("imports.{alias}.forward"),
+                    "forward must be an array of names or a mapping of child name to parent name",
+                ));
+            }
+        }
         out.insert(
             alias.clone(),
             Import {
                 reference,
                 mode,
                 params: obj.get("params").cloned(),
+                forward,
                 precedence: obj
                     .get("precedence")
                     .and_then(Value::as_str)

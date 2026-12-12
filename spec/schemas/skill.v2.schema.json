@@ -64,6 +64,13 @@
             "description": "Section 9.2 reference grammar: path:<relative> or git:<host>/<repo>//<skill-path>@<ref-spec>."
           },
           "mode": { "enum": ["inline", "lazy"] },
+          "forward": {
+            "oneOf": [
+              { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+              { "type": "object", "additionalProperties": { "type": "string" } }
+            ],
+            "description": "Forward parent params into the import by name (array) or child->parent mapping (object). Explicit params win."
+          },
           "params": {
             "type": "object",
             "description": "Rendered as templates first, then validated against the imported skill's params schema (SPEC.md Section 5.6)."

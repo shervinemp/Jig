@@ -11,3 +11,4 @@ pub mod mcp;
 pub mod params;
 pub mod signature;
 pub mod template;
+pub mod wrap;

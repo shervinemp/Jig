@@ -319,6 +319,60 @@ imports:
 - Max transitive depth 3 by default; cycles are errors.
 - Root instructions win by default (`precedence: root-first`).
 
+### Forwarding params
+
+Instead of binding every param 1:1, an import can forward parent params by name:
+
+```yaml
+params:
+  type: object
+  properties:
+    strictness: { type: string, enum: [low, medium, high], default: medium }
+    ticket: { type: string }
+imports:
+  owasp:
+    ref: "path:../shared/owasp-api"
+    mode: inline
+    forward: [strictness]          # child strictness := parent strictness
+```
+
+Explicit `params` still win over `forward`, which wins over the child's defaults.
+A forwarded name the parent doesn't have is skipped (child default applies).
+
+### Deep wrappers: map, don't inherit
+
+The most useful wrapper does not expose the child's interface unchanged - it curates
+it:
+
+```yaml
+params:
+  type: object
+  properties:
+    mode: { type: string, enum: [quick, deep], default: quick }
+imports:
+  base:
+    ref: "path:../shared/review"
+    mode: inline
+    params:
+      strictness: "{{ params.mode }}"
+```
+
+The wrapper owns a small, stable interface and translates it. That is deeper reuse
+than schema inheritance and stays readable.
+
+### Flattening an inherited interface (AOT)
+
+When you do want to inherit, do it once at authoring time instead of at runtime:
+
+```powershell
+skills wrap <skill-dir> --import owasp --rename strictness=severity
+# prints the merged params schema and the binding block to paste into skill.v2.yaml
+```
+
+`skills wrap` resolves the import, merges the child schema under the wrapper's own
+definitions (wrapper wins), drops `required` entries that have a wrapper default, and
+emits the matching `params:` bindings. The runtime never merges schemas.
+
 The shipped example workspace shows the full pattern:
 
 ```

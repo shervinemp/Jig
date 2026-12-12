@@ -625,6 +625,32 @@ fn compile_node(
             }
             child_params = Value::Object(rendered);
         }
+        if let Some(forward) = &import.forward {
+            match forward {
+                Value::Array(names) => {
+                    for name in names.iter().filter_map(Value::as_str) {
+                        if child_params.get(name).is_none() {
+                            if let Some(value) = params.get(name) {
+                                child_params[name] = value.clone();
+                            }
+                        }
+                    }
+                }
+                Value::Object(map) => {
+                    for (child_name, parent_name) in map {
+                        let Some(parent_name) = parent_name.as_str() else {
+                            continue;
+                        };
+                        if child_params.get(child_name).is_none() {
+                            if let Some(value) = params.get(parent_name) {
+                                child_params[child_name] = value.clone();
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         if child.is_v2 {
             if let Some(schema) = &child.params {
                 check_schema(schema, &format!("imports.{alias}.params"))?;
