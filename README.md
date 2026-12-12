@@ -5,6 +5,8 @@ Design and reference material for a deterministic, composable superset of the
 
 ## Contents
 
+- `docs/GUIDE.md` - the practical guide: concepts, quick start, templates, ctx,
+  imports, lockfile, trust, MCP serving, worked examples, troubleshooting, FAQ.
 - `CRITIQUE.md` - audit of the original "Designing Skills v2" proposal and its 2.0-rc1
   spec, with severity ratings and remedies.
 - `SPEC.md` - the complete v2.1 specification (consolidated; supersedes 2.0-rc1).

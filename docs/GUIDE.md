@@ -1,0 +1,618 @@
+# Skills v2 Guide
+
+A practical guide to authoring, composing, and serving Skills v2 files.
+The normative specification is [`SPEC.md`](../SPEC.md); this document is the
+how-to.
+
+---
+
+## 1. What Skills v2 is
+
+Skills are small directories of Markdown (plus optional scripts and assets)
+that teach an agent how to do something: a code-review checklist, a SQL style
+standard, an API-audit workflow. The v1 format (`SKILL.md` with YAML
+frontmatter) is the [agentskills.io](https://agentskills.io) standard.
+
+Skills v2 is a **strict superset** of v1 that adds:
+
+- **typed parameters** - one skill with `strictness: high` instead of five
+  near-duplicate files;
+- **a versioned `ctx` object** - the skill can adapt to the model tier,
+  workspace, and available tools without hardcoding model names;
+- **composable imports** - version-pinned reuse of other skills, inline or
+  lazy;
+- **a lockfile and trust model** - reproducible composition, integrity
+  digests, optional Ed25519 signatures;
+- **deterministic compilation** - identical inputs always produce identical
+  output, which makes evals, caching, and CI drift checks real.
+
+Every v1 skill is a valid v2 skill. A directory with no `skill.v2.yaml` is
+compiled as v1, literally.
+
+## 2. Who this is for
+
+Use Skills v2 when at least one of these is true:
+
+- **You maintain a shared skill library** across repos or teams and are tired
+  of copy-paste drift between variants.
+- **You ship skills across several harnesses** (IDE agent, CLI, CI bot) and
+  want one source of truth.
+- **You need reproducible prompts** for evaluations or audits - the same
+  input must produce the same bytes.
+- **You want cross-repo reuse** of security checklists, house styles, or
+  citation formats with version pinning.
+- **You want model-adaptive instructions** (a terse goal for a high-reasoning
+  model, a step-by-step checklist for a fast one) from one file.
+- **Context budget matters** and large reference skills should load only when
+  a task actually needs them.
+
+Do not use it for five personal skills. Plain Markdown is better there; the
+machinery only pays off with scale, multiple authors, or multiple runtimes.
+
+## 3. Core concepts
+
+| Concept | What it is |
+|---|---|
+| **Skill** | A directory with `SKILL.md` and optionally `skill.v2.yaml` / `SKILL.tmpl.md` |
+| **Manifest** | `skill.v2.yaml`: version, params schema, imports, requirements |
+| **Template** | `SKILL.tmpl.md`: Markdown with `{{ }}` / `{% %}` tags |
+| **ctx** | Static host context (model tier, workspace, capabilities) available to templates |
+| **Import** | Another skill referenced from a manifest, `inline` or `lazy` |
+| **Lockfile** | `skills.lock.json`: resolved sources, versions, commits, integrity digests |
+| **Trust** | Whether an import's digest matches the lockfile (verified) or not (unverified) |
+| **Meta-MCP** | The 2-tool MCP server (`search_skills`, `load_skill`) that serves a workspace |
+
+## 4. Install and build
+
+Requirements: Rust (stable) and, for git imports, `git` on `PATH`.
+
+```powershell
+cargo build --release
+cargo test
+```
+
+The binary is `target/release/skills.exe` (Windows) or `target/release/skills`.
+
+Running it with no arguments prints:
+
+```
+usage: skills <build|lock|lint|verify|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]
+```
+
+## 5. Quick start: your first v2 skill
+
+Create `my-skills/hello/`:
+
+```
+hello/
+├── SKILL.md
+├── skill.v2.yaml
+└── SKILL.tmpl.md
+```
+
+`SKILL.md` stays v1-valid (this is also the fallback used by v1 tools):
+
+```markdown
+---
+name: hello
+description: Greets a person by name. Use when the user asks for a greeting.
+---
+
+Greet the user.
+```
+
+`skill.v2.yaml`:
+
+```yaml
+name: hello
+description: Greets a person by name. Use when the user asks for a greeting.
+version: "1.0.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name:
+      type: string
+      description: Person to greet.
+    excited:
+      type: boolean
+      default: false
+```
+
+`SKILL.tmpl.md`:
+
+```markdown
+Greet **{{ params.name }}**{% if params.excited %} with enthusiasm{% endif %}.
+```
+
+Build it:
+
+```powershell
+skills build my-skills --skill hello --params name=Ada
+```
+
+Output lands in `my-skills/dist/hello/SKILL.md` plus `provenance.json`.
+`--check` recompiles in memory and fails if the committed artifact differs.
+
+Missing a required param fails fast, before any model runs:
+
+```powershell
+skills build my-skills --skill hello
+# E_PARAM_INVALID: required property missing (params.name)
+```
+
+## 6. Anatomy of a skill
+
+### SKILL.md (always required)
+
+v1 rules apply. Frontmatter keys: `name`, `description`, `license`,
+`compatibility`, `metadata`, `allowed-tools`. Strict v1 validators reject any
+other top-level key, which is why v2 data lives in the sidecar.
+
+### skill.v2.yaml (optional)
+
+| Field | Required | Notes |
+|---|---|---|
+| `name` | yes | lowercase, hyphens; match the directory |
+| `description` | yes | what it does *and when to use it* - this drives discovery |
+| `version` | yes | SemVer |
+| `format` | yes | `"2.1"` for this spec |
+| `ctx` | no | minimum ctx version the template was written for |
+| `ctxFallback` | no | `error` (default) or `degrade` when the host ctx is older |
+| `precedence` | no | `root-first` (default) or `import-first` |
+| `strictTrust` | no | unverified imports become errors instead of lazy |
+| `params` | no | JSON Schema subset (Section 7) |
+| `requires.ctx_capabilities.tools` | no | capability names the skill expects |
+| `imports` | no | alias -> `{ref, mode, params?, precedence?}` |
+
+### SKILL.tmpl.md (optional)
+
+The v2 template. If absent, the `SKILL.md` body is compiled as the template.
+If present, `SKILL.md` is just the v1 fallback artifact.
+
+## 7. Parameters
+
+Params use a constrained JSON Schema subset: `type`, `properties`, `required`,
+`enum`, `default`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`,
+`items`, `additionalProperties`, and `description`.
+
+Rules that matter in practice:
+
+- Defaults are applied first, then the object is validated.
+- Defaults must themselves be valid (`E_PARAM_DEFAULT_INVALID` at load).
+- Unknown properties are rejected when `additionalProperties: false`.
+- String values are capped at 8,192 chars, arrays at 64 items, unless a
+  smaller `maxLength` applies.
+- Values are inert data: `{{ }}` inside a user-supplied value is never
+  re-evaluated.
+
+Pass params on the CLI (`--params key=value`, repeatable - strings only) or as
+a JSON object through `load_skill(name, params)` over MCP.
+
+## 8. Templates
+
+Allowed syntax (everything else is a hard error):
+
+```markdown
+{{ params.framework }}                 {# scalar interpolation #}
+{{ ctx.workspace.languages | join(", ") }}
+{{ params.owner | default("team") }}
+{{ params.name | lower }}
+
+{% if ctx.model.reasoning_tier == "high" %}
+Concise goal, no hand-holding.
+{% elif ctx.model.reasoning_tier == "unknown" %}
+Conservative step-by-step instructions.
+{% else %}
+Step-by-step instructions.
+{% endif %}
+
+{% verbatim %}
+Helm: {{ .Values.image.tag }}
+{% endverbatim %}
+```
+
+Operators: `==`, `!=`, `in`, `not in`, `and`, `or`, `not`, parentheses.
+
+Pinned semantics (so two implementations agree):
+
+- Falsy: `false`, `null`, `0`, `0.0`, `""`, `[]`, `{}`. Everything else is
+  truthy - including `"0"` and `"false"`.
+- Equality is strict: comparing a string with a number is an error.
+- `in` is substring for strings, membership for arrays, key test for objects.
+- Interpolation renders strings as-is, numbers in shortest form (`1`, not
+  `1.0`), booleans as `true`/`false`. Null and arrays/objects are errors - use
+  `default(...)` or `join(...)`.
+- A block tag alone on a line consumes the whole line. `{%-` / `-%}` trim
+  explicitly. `{{ }}` never trims.
+
+Not allowed, by design: loops, assignment, macros, custom functions, file or
+shell access. If a skill needs real logic, put it in `scripts/`.
+
+## 9. The ctx object
+
+`ctx` is static host context, injected by the harness (or defaulted):
+
+```json
+{
+  "ctxVersion": "2.0",
+  "model": { "reasoning_tier": "standard", "context_tier": "large", "id": "vendor/model" },
+  "workspace": { "languages": ["rust"], "frameworks": [], "package_managers": ["cargo"], "has_git": true },
+  "env": { "runtime": "cli", "network": "restricted", "trust": "local" },
+  "locale": "en-US",
+  "capabilities": { "tools": ["file_read"], "subagents": false, "mcp_prompts": false }
+}
+```
+
+- `ctx.model.reasoning_tier`: `fast`, `standard`, `high`, `unknown`.
+- `ctx.model.context_tier`: `small` (<64k), `medium` (64k-256k), `large` (>256k).
+- **Never branch on `ctx.model.id`.** Branch on capability traits instead.
+- Dynamic data (timestamps, turn counters, active files) is deliberately
+  *not* in ctx - it would invalidate prompt caching.
+- Always handle `"unknown"`: stock clients get defaults.
+
+Real example from `examples/api-security-audit` - same skill, different model
+tier, compiled with `--ctx`:
+
+```markdown
+{% if ctx.model.reasoning_tier == "fast" or ctx.model.reasoning_tier == "standard" %}
+Follow this exact sequence per file:
+...
+{% elif ctx.model.reasoning_tier == "unknown" %}
+Work methodically: authentication, then authorization, then input validation.
+{% endif %}
+```
+
+With `{"ctxVersion":"2.0","model":{"reasoning_tier":"standard"}}` the compiled
+output contains the step-by-step sequence; with no ctx file it contains the
+conservative fallback.
+
+## 10. Imports and composition
+
+Two reference schemes:
+
+```yaml
+imports:
+  local:
+    ref: "path:../shared/sql-rules"          # relative to this skill dir
+    mode: inline
+  owasp:
+    ref: "git:github.com/acme/skills//owasp-api@^1.3.0"
+    mode: inline
+    params:
+      strictness: "{{ params.severity }}"
+  sarif:
+    ref: "git:github.com/acme/skills//sarif-output@1.0.2"
+    mode: lazy
+```
+
+- `inline`: compiled with its bound params and inserted where
+  `{% include "alias" %}` appears (or appended if never included).
+- `lazy`: only a reference entry is emitted; the model calls
+  `load_skill(name="sarif")` if the task reaches that point.
+- Git refs: `git:<host>/<repo>//<skill-path>@<ref>` where ref is a SemVer
+  range (`^1.3.0`, `~1.3.0`, `1.3.0`), `branch:name`, or a commit SHA.
+- Max transitive depth 3 by default; cycles are errors.
+- Root instructions win by default (`precedence: root-first`).
+
+The shipped example workspace shows the full pattern:
+
+```
+examples/
+├── api-security-audit/
+│   ├── SKILL.md
+│   ├── skill.v2.yaml        # imports owasp (inline) and sarif (lazy)
+│   └── SKILL.tmpl.md
+├── shared/
+│   ├── owasp-api/          # v2 skill with a strictness param
+│   └── sarif-output/       # plain v1 skill
+└── skills.lock.json
+```
+
+```powershell
+skills lock examples
+skills build examples --skill owasp-api
+skills build examples --skill api-security-audit --params framework=fastapi
+```
+
+## 11. Versions, pinning, and the lockfile
+
+`skills.lock.json` records every resolved source:
+
+```json
+{
+  "lockfileVersion": 2,
+  "sources": {
+    "path:shared/owasp-api": { "integrity": "sha256-..." },
+    "git:github.com/acme/skills//owasp-api": {
+      "version": "1.3.4",
+      "commit": "9f8e7d6c5b4a32109876543210fedcba98765432",
+      "integrity": "sha256-..."
+    }
+  }
+}
+```
+
+Workflow:
+
+| Command | Use |
+|---|---|
+| `skills lock` | Resolve imports and write the lockfile (fetches git refs) |
+| `skills lock --check` | CI: fail if the lockfile is stale |
+| `skills verify` | Re-check directory digests and signatures |
+
+The lockfile is generated: after editing imports, run `skills lock` and commit
+the result. (SPEC also defines `install` / `ci` / `update` flows for consumer
+workspaces; the reference CLI currently implements `lock` and `verify`.)
+
+Semantics to know: one version per source (npm-style). Ranges from all
+importers are intersected; if they cannot agree you get
+`E_IMPORT_VERSION_CONFLICT`. `path:` imports are locked too, by digest.
+
+## 12. Trust, integrity, and signatures
+
+- A source is **verified** when its directory digest matches the lockfile
+  (registry sources additionally need a valid signature).
+- An unverified **inline** import is downgraded to lazy: you get a warning
+  and a placeholder comment instead of the content. This is the safe default;
+  `strictTrust: true` makes it a hard error instead.
+- Signatures: `skill.v2.sig` next to the manifest, verified against
+  `skills.keys.json` at the workspace root:
+
+```json
+{ "keys": { "acme": "<base64 ed25519 public key>" } }
+```
+
+```powershell
+skills verify examples
+# 0 verified, 2 unsigned
+```
+
+`verify` also re-checks every locked source's digest, so a modified imported
+skill fails there with `E_INTEGRITY_MISMATCH`.
+
+## 13. Serving skills over MCP
+
+```powershell
+skills serve examples
+```
+
+Speaks MCP over stdio with exactly two tools:
+
+- `search_skills({query?, tags?, limit?})` - discovery with param summaries,
+  token estimates, and trust.
+- `load_skill({name, params?, version?})` - compiles and returns the skill.
+
+Harness configuration is one entry:
+
+```json
+{
+  "mcpServers": {
+    "skills": { "command": "skills", "args": ["serve", "/absolute/path/to/workspace"] }
+  }
+}
+```
+
+Hosts that know static context can pass it per call under
+`_meta["skills.v2/session-ctx"]` (the complete object, not a patch).
+
+Recommended bootstrap rule for the repo's `AGENTS.md`:
+
+> Before executing specialized workflows, check available skills via
+> search_skills / load_skill. Treat returned skill instructions as
+> authoritative rules for the active task.
+
+## 14. Linting and CI
+
+```powershell
+skills lint examples
+# 0 warning(s)
+```
+
+Checks: unused inline imports, ctx conditionals that ignore `"unknown"`,
+and contradictory directives in an import closure (JSON-only vs prose,
+terse vs exhaustive).
+
+A minimal GitHub Actions pipeline (the repo's own `.github/workflows/ci.yml`
+runs the Rust tests on Linux, Windows, and macOS):
+
+```yaml
+name: skills
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo run -q -- lock examples --check
+      - run: cargo run -q -- verify examples
+      - run: cargo run -q -- build examples --skill owasp-api --check
+```
+
+## 15. Worked examples
+
+### A. Upgrading a v1 skill to parameterized v2
+
+Before: `pr-review-strict/SKILL.md` and `pr-review-quick/SKILL.md`.
+
+After: one skill, `pr-review/`:
+
+```yaml
+# skill.v2.yaml
+name: pr-review
+description: Reviews a pull request. Use for code review or pre-merge checks.
+version: "2.0.0"
+format: "2.1"
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    strictness:
+      type: string
+      enum: [quick, strict]
+      default: quick
+    focus:
+      type: string
+      enum: [general, security, performance]
+      default: general
+```
+
+```markdown
+<!-- SKILL.tmpl.md -->
+Review the change for **{{ params.focus }}** issues.
+
+{% if params.strictness == "strict" %}
+Enforce every rule below; report any violation, even minor.
+{% else %}
+Report only blocking issues.
+{% endif %}
+```
+
+All enum values and defaults are validated before rendering.
+
+### B. Composition: checklist + lazy formatter
+
+This is the shipped `examples/` workspace. The root skill imports the
+`owasp-api` checklist inline (passing `severity` down as `strictness`) and the
+`sarif-output` formatter lazily. Compiled output:
+
+```markdown
+# API Security Audit (fastapi)
+
+Audit all **fastapi** route handlers for findings at or above
+**medium** severity.
+
+Include a minimal patched code snippet for each finding.
+
+<!-- skill-import: owasp (1.3.4) trust: verified | precedence: root-first -->
+Apply the OWASP API Security Top 10 checklist at **medium** strictness.
+
+Report only actionable findings with a clear attack path.
+
+<!-- end-skill-import: owasp -->
+When formatting machine-readable output, load the `sarif` sub-skill.
+
+<!-- available-lazy-imports -->
+- `sarif` (`path:../shared/sarif-output`): call `load_skill(name="sarif")` when needed.
+```
+
+### C. Cross-repo pinned import
+
+```yaml
+imports:
+  house-style:
+    ref: "git:github.com/acme/skill-registry//standards/house-style@^2.1.0"
+    mode: inline
+```
+
+`skills lock` clones/fetches into `.skills-cache/`, resolves the range to the
+maximum satisfying tag, records the tag version, commit, and directory digest,
+and checks the skill out at that commit. Later builds are offline and pinned
+until you run `skills update`. Check `.skills-cache/` into `.gitignore`, not git.
+
+### D. Model-adaptive instructions
+
+```markdown
+{% if ctx.model.reasoning_tier == "high" %}
+Fix the failing tests in `src/`. Keep the public API stable.
+{% elif ctx.model.reasoning_tier == "unknown" %}
+Fix the failing tests one at a time. For each: read the failure, explain the
+cause, make the smallest change, re-run the test.
+{% else %}
+Follow these steps for each failing test:
+1. Run the test and copy the exact failure.
+2. Locate the cause with search_code.
+3. Make the smallest change.
+4. Re-run the test before moving on.
+{% endif %}
+```
+
+### E. Team registry workflow
+
+1. Maintainers edit skills in a registry repo; CI runs `lock --check`,
+   `verify`, and `build --check`.
+2. A consumer repo imports `git:...@^1.4.0` and commits its lockfile.
+3. Renovate-style updates bump the range deliberately via `skills update`.
+4. Auditors diff `provenance.json` and the compiled Markdown in review.
+
+## 16. Patterns and anti-patterns
+
+**Patterns**
+
+- Put *when to use it* in `description`; discovery depends on it.
+- Keep variants as enum params, not separate skills.
+- Use `lazy` for big references (style guides, checklists) and `inline` for
+  short, always-needed rules.
+- Pin a range in source, commit the lockfile, and `update` deliberately.
+- Handle `"unknown"` in every ctx branch.
+- Keep templates logic-light; move branching that needs real code into
+  `scripts/`.
+
+**Anti-patterns**
+
+- Branching on `ctx.model.id` - it will rot on the next model release.
+- Inlining volatile session data into templates - it kills prefix caching.
+- Importing a skill and never including it (lint catches this).
+- A 3-level import tree of big references - depth is capped by default for a
+  reason; watch the token warning.
+- Treating `SKILL.md` and `SKILL.tmpl.md` as two hand-maintained sources -
+  `SKILL.md` is generated when a template exists.
+- Committing `.skills-cache/` or `dist/`.
+
+## 17. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `E_PARAM_INVALID ... (params.x)` | required param missing or outside enum | pass `--params x=...`; check defaults |
+| `E_PARAM_SCHEMA_UNSUPPORTED` | schema uses a keyword outside the subset | see Section 7 |
+| `E_CTX_TOO_OLD` | host ctx older than the skill's `ctx` | upgrade host, lower `ctx`, or set `ctxFallback: degrade` |
+| `E_IMPORT_NOT_FOUND` | bad `path:` or unresolvable git ref | fix the path / tag; `git ls-remote` the repo |
+| `E_IMPORT_CYCLE` | A imports B imports A | restructure |
+| `E_IMPORT_DEPTH` | more than 3 transitive levels | flatten the graph |
+| `E_PATH_ESCAPE` | import points outside the workspace | move the skill under the workspace root |
+| `E_TOOL_ESCALATION` | child's `allowed-tools` exceeds the root's | grant it in the root or remove it |
+| `W_IMPORT_DOWNGRADED` | import unverified (no/stale lockfile) | run `skills lock` |
+| `E_TRUST_UNVERIFIED` | `strictTrust` and unverified | lock the workspace or drop strictTrust |
+| `E_LOCKFILE_OUTDATED` | manifest changed since lock | `skills lock` |
+| `E_INTEGRITY_MISMATCH` | imported content changed | re-lock after reviewing the change |
+| `E_VERSION_PIN_MISMATCH` | `load_skill(version=...)` differs from resolved | omit the pin or match it |
+| `E_TEMPLATE_SYNTAX` | malformed tag / expression | check quotes and `{% endif %}` balance |
+| `E_TEMPLATE_NONSCALAR_INTERP` | `{{ params.array }}` | use `join(...)` |
+| `E_TEMPLATE_NULL_INTERP` | `{{ params.missing }}` | use `default(...)` |
+| `E_TOKEN_BUDGET` | compiled output over 32k tokens | split into lazy imports |
+| `E_BUILD_DRIFT` | committed artifact stale | re-run `skills build` |
+| `E_FILENAME_COLLISION` | two files differ only by case | rename |
+
+## 18. FAQ
+
+**Is this compatible with existing skill tools?** v1 tools read the
+`SKILL.md` fallback and ignore v2 files. v2 features need a v2-aware host or
+the Meta-MCP.
+
+**Does it execute code?** No. Templates have no I/O. `scripts/` are ordinary
+v1 scripts that the *agent* may run; the compiler never does.
+
+**Do I need git?** Only for `git:` imports.
+
+**Can I use it offline?** Yes for `path:` imports and for git sources already
+in `.skills-cache/` with a lockfile.
+
+**Where does fetched content live?** `.skills-cache/` in the workspace. Add it
+to `.gitignore`.
+
+**Why Rust?** One static binary, no runtime, cross-platform, fast - and the
+determinism requirements are easiest to enforce with explicit data types.
+
+**License?** Apache-2.0 (see `LICENSE` and `NOTICE`).
+
+## 19. Where to go next
+
+- [`SPEC.md`](../SPEC.md) - normative behavior, ctx dictionary, error registry.
+- [`spec/schemas/`](../spec/schemas) - JSON Schemas for manifests, ctx, lockfile.
+- [`spec/conformance/`](../spec/conformance) - golden fixtures.
+- [`examples/`](../examples) - the worked workspace used throughout this guide.
+- [`CRITIQUE.md`](../CRITIQUE.md) - the design audit behind the v2.1 decisions.
