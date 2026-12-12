@@ -3,6 +3,7 @@ name = "skills-v2"
 version = "0.1.0"
 edition = "2021"
 description = "Reference compiler for the Skills v2 format (draft)"
+license = "Apache-2.0"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -622,4 +622,3 @@ Warnings: `W_CTX_UNKNOWN_FALLTHROUGH` (yes), `W_IMPORT_DOWNGRADED` (yes),
 - Integrity mismatch policy is undecided: the reference compiler downgrades an import whose digest no longer matches the lockfile instead of failing. Tamper-evidence argues for `E_INTEGRITY_MISMATCH`; developer ergonomics argue for a re-lock workflow.
 - Full ECMA-262 regex semantics require an engine the reference implementation does not embed.
 - `git:` resolution and Ed25519 signature verification are specified but not implemented.
-- The repository has no license yet; the design is informed by agentskills.io (Apache-2.0).

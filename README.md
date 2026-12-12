@@ -52,3 +52,8 @@ only.
 ## Status
 
 Design phase with a working reference compiler covering the deterministic core.
+
+## License
+
+Apache-2.0. See `LICENSE` and `NOTICE`.
+
