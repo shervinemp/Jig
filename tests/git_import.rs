@@ -118,5 +118,23 @@ fn git_import_resolves_pins_and_inlines() {
     assert_eq!(imports[0]["source"], key);
     assert!(imports[0]["commit"].is_string());
 
+    // A tampered immutable source must fail hard, not silently downgrade.
+    let checkout = ws
+        .join(".skills-cache")
+        .join("checkout")
+        .join(entry.commit.as_deref().unwrap())
+        .join("tools")
+        .join("greet")
+        .join("SKILL.md");
+    fs::write(&checkout, "tampered\n").unwrap();
+    let tampered = compile_skill(
+        &skill,
+        json!({}),
+        &json!({ "ctxVersion": "2.0" }),
+        &locked_options,
+    )
+    .unwrap_err();
+    assert_eq!(tampered.code, "E_INTEGRITY_MISMATCH");
+
     let _ = fs::remove_dir_all(&base);
 }

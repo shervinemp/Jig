@@ -512,7 +512,7 @@ Resolve the workspace root from MCP roots or cwd, canonicalize it, resolve the t
 ### 10.4 Network and execution
 
 - Fetch only from allowlisted `registry` hosts; `remote` sources require explicit config.
-- Verify integrity against the lockfile before parsing (`E_INTEGRITY_MISMATCH`).
+- Verify integrity against the lockfile before parsing. For immutable sources (a pinned commit) a mismatch is always `E_INTEGRITY_MISMATCH`. For mutable workspace paths it marks the import unverified instead (Section 10.2), so development continues under `W_IMPORT_DOWNGRADED` rather than failing on every edit.
 - Offline mode resolves exclusively from the lockfile and cache.
 - Compilers MUST NOT execute imported scripts at compile time.
 
@@ -542,7 +542,7 @@ Recommended CI pipeline: `lock --check` → `verify` → `build --check` → con
 
 Warnings, sorted by (skill, check, location):
 
-1. `W_SKILL_CONTRADICTION`: opposing directives across a compiled closure (JSON-only vs prose, terse vs exhaustive, tool required vs forbidden, inverted severity thresholds under the declared precedence).
+1. `W_SKILL_CONTRADICTION`: opposing directives across a compiled closure. Detected: JSON-only vs prose output, and terse vs exhaustive output (including a skill contradicting itself). Tool "required vs forbidden" and severity-threshold inversion have no sound signal in the format yet - there is no `forbids` concept, and threshold params are not identifiable generically - so they are deliberately not detected rather than guessed.
 2. `W_CTX_UNKNOWN_FALLTHROUGH` (Section 6.4).
 3. `W_IMPORT_UNUSED`: a declared inline import never included or appended.
 4. `W_PRECEDENCE_BANNER_MISSING`: an import block without a precedence banner.
@@ -658,6 +658,5 @@ Warnings: `W_CTX_UNKNOWN_FALLTHROUGH` (yes), `W_IMPORT_DOWNGRADED` (yes),
 ## 16. Unverified & Open Items
 
 - Ecosystem status claims from the source design document (SEP-2640 finalization, community servers, RFC numbers) were not independently verified; re-check before relying on them.
-- Integrity mismatch policy is undecided: the reference compiler downgrades an import whose digest no longer matches the lockfile instead of failing. Tamper-evidence argues for `E_INTEGRITY_MISMATCH`; developer ergonomics argue for a re-lock workflow.
 - The `pattern` regex dialect and the reference compiler's Rust regex subset diverge from full ECMA-262.
 - Deeper lint detectors (tool conflicts, severity inversion) and a signing CLI remain unimplemented.

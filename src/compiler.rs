@@ -427,6 +427,18 @@ fn trust_for_source(source: &ResolvedSource, options: &CompileOptions) -> Result
             if entry.integrity == digest {
                 return Ok("verified".to_string());
             }
+            // Immutable sources (a pinned commit) can only mismatch through
+            // tampering or cache corruption: fail hard. Mutable workspace paths
+            // are a working tree, so a mismatch just means the lockfile is stale.
+            if source.commit.is_some() {
+                return Err(SkillError::new(
+                    "E_INTEGRITY_MISMATCH",
+                    format!(
+                        "{}: content does not match the lockfile digest",
+                        source.identity
+                    ),
+                ));
+            }
         }
     }
     Ok("unverified".to_string())
