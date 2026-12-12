@@ -3,10 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use skills_v2::compiler::{compile_skill, lock_workspace, CompileOptions};
+use skills_v2::compiler::{compile_skill, lock_workspace, resolve_import, CompileOptions};
 use skills_v2::error::{Result, SkillError};
 use skills_v2::lockfile::{load as load_lockfile, save as save_lockfile};
-use skills_v2::manifest::load_skill;
 
 fn main() {
     if let Err(e) = run() {
@@ -21,9 +20,10 @@ fn run() -> Result<()> {
         Some("build") => cmd_build(&args[1..]),
         Some("lock") => cmd_lock(&args[1..]),
         Some("lint") => cmd_lint(&args[1..]),
+        Some("verify") => cmd_verify(&args[1..]),
         Some("serve") => cmd_serve(&args[1..]),
         _ => {
-            eprintln!("usage: skills <build|lock|lint|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
+            eprintln!("usage: skills <build|lock|lint|verify|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
             std::process::exit(2);
         }
     }
@@ -199,36 +199,62 @@ fn cmd_lock(args: &[String]) -> Result<()> {
 
 fn cmd_lint(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
-    let mut warnings = 0;
-    for dir in discover_skills(&common.root)? {
-        let skill = load_skill(&dir)?;
-        if !skill.is_v2 {
-            continue;
-        }
-        for (alias, import) in &skill.imports {
-            let referenced = skill.template.contains(&format!("include \"{alias}\""))
-                || skill.template.contains(&format!("include '{alias}'"));
-            if import.mode == "inline" && !referenced {
-                println!(
-                    "W_IMPORT_UNUSED: {}: inline import {alias:?} is never included",
-                    skill.name
-                );
-                warnings += 1;
-            }
-        }
-        let has_ctx_branch = skill.template.contains("ctx.") && skill.template.contains("==");
-        if has_ctx_branch
-            && !skill.template.contains("\"unknown\"")
-            && !skill.template.contains("'unknown'")
-        {
-            println!(
-                "W_CTX_UNKNOWN_FALLTHROUGH: {}: ctx conditionals do not handle \"unknown\"",
-                skill.name
-            );
-            warnings += 1;
-        }
+    let options = CompileOptions::new(common.root.clone());
+    let warnings = skills_v2::lint::lint_workspace(&common.root, &options)?;
+    for warning in &warnings {
+        println!("{warning}");
     }
-    println!("{warnings} warning(s)");
+    println!("{} warning(s)", warnings.len());
+    Ok(())
+}
+
+fn cmd_verify(args: &[String]) -> Result<()> {
+    let common = parse_common(args)?;
+    let options = CompileOptions::new(common.root.clone());
+    let lock = load_lockfile(&common.root.join("skills.lock.json"))?
+        .ok_or_else(|| SkillError::new("E_LOCKFILE_INVALID", "no skills.lock.json"))?;
+    let keys = skills_v2::signature::load_keys(&common.root)?;
+    let mut verified = 0;
+    let mut unsigned = 0;
+    for (identity, entry) in &lock.sources {
+        let reference = match &entry.commit {
+            Some(commit) => format!("{identity}@sha:{commit}"),
+            None => identity.clone(),
+        };
+        let source = resolve_import(&reference, &common.root, &options)?;
+        let digest = skills_v2::digest::dir_digest(&source.dir)?;
+        if digest != entry.integrity {
+            return Err(SkillError::new(
+                "E_INTEGRITY_MISMATCH",
+                format!("{identity}: lockfile digest does not match the source"),
+            ));
+        }
+        let Some(signature) = skills_v2::signature::load_signature(&source.dir)? else {
+            unsigned += 1;
+            continue;
+        };
+        let manifest_text = fs::read_to_string(source.dir.join("skill.v2.yaml")).map_err(|_| {
+            SkillError::new(
+                "E_SIGNATURE_INVALID",
+                format!("{identity}: signature without skill.v2.yaml"),
+            )
+        })?;
+        let public_key = keys.get(&signature.key_id).ok_or_else(|| {
+            SkillError::new(
+                "E_SIGNATURE_INVALID",
+                format!("{identity}: unknown key id {:?}", signature.key_id),
+            )
+        })?;
+        let entry_json = serde_json::to_value(entry)?;
+        skills_v2::signature::verify(
+            &manifest_text,
+            &entry_json,
+            &signature.signature,
+            public_key,
+        )?;
+        verified += 1;
+    }
+    println!("{verified} verified, {unsigned} unsigned");
     Ok(())
 }
 

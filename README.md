@@ -31,6 +31,7 @@ skills build  examples --skill owasp-api                  # compile one skill to
 skills build  examples --skill api-security-audit --params framework=fastapi
 skills build  examples --skill api-security-audit --params framework=fastapi --check
 skills lint   examples
+skills verify examples                                  # signatures + directory digests
 skills serve  examples                                   # MCP stdio server (search_skills, load_skill)
 ```
 
@@ -43,10 +44,10 @@ quarantine placeholders, tool-permission monotonicity), the restricted template 
 canonical output, provenance, the canonical directory digest, and a 2-tool MCP stdio
 server (`serve`).
 
-Known limits of the reference implementation: signature verification is left to hosts;
-`git:` resolution requires `git` on PATH (tested against a local remote); the MCP
-server accepts `_meta` session ctx; contradiction lint currently covers unused imports
-and ctx-`unknown` fallthrough only.
+Known limits of the reference implementation: `git:` resolution requires `git` on PATH
+(tested against a local remote); contradiction lint covers output-format and verbosity
+conflicts only (tool and severity-threshold detectors are not implemented); signatures
+are verified but there is no signing command.
 
 ## Status
 

@@ -493,6 +493,11 @@ Registry manifests MAY carry a detached Ed25519 signature over the canonical
 `skill.v2.yaml` bytes plus the lockfile entry; `skills verify` checks it against a
 configured key set. Workspace skills need no signature.
 
+The signed message is the canonical manifest text (UTF-8, NFC, LF, exactly one
+trailing newline) followed by the compact canonical JSON of the lockfile entry.
+Signature and key files: `skill.v2.sig` (`{"keyId": "...", "signature": "<base64>"}`)
+and `skills.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
+
 ## 11. Build Workflow
 
 | Command | Behavior |
@@ -620,5 +625,5 @@ Warnings: `W_CTX_UNKNOWN_FALLTHROUGH` (yes), `W_IMPORT_DOWNGRADED` (yes),
 
 - Ecosystem status claims from the source design document (SEP-2640 finalization, community servers, RFC numbers) were not independently verified; re-check before relying on them.
 - Integrity mismatch policy is undecided: the reference compiler downgrades an import whose digest no longer matches the lockfile instead of failing. Tamper-evidence argues for `E_INTEGRITY_MISMATCH`; developer ergonomics argue for a re-lock workflow.
-- Full ECMA-262 regex semantics require an engine the reference implementation does not embed.
-- Ed25519 signature verification is specified but not implemented; `git:` resolution is implemented by the reference compiler and requires `git` on PATH.
+- The `pattern` regex dialect and the reference compiler's Rust regex subset diverge from full ECMA-262.
+- Deeper lint detectors (tool conflicts, severity inversion) and a signing CLI remain unimplemented.

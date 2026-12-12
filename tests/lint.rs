@@ -1,0 +1,89 @@
+//! Lint detectors over a skill closure.
+
+use std::fs;
+use std::path::Path;
+
+use skills_v2::compiler::CompileOptions;
+use skills_v2::lint;
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("skills-v2-lint-{}-{tag}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(path: &Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+fn root_with_import(ws: &Path, template: &str) {
+    let root = ws.join("root");
+    write(
+        &root.join("SKILL.md"),
+        "---\nname: root\ndescription: t\n---\nfallback\n",
+    );
+    write(
+        &root.join("skill.v2.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: inline\n",
+    );
+    write(&root.join("SKILL.tmpl.md"), template);
+    let child = ws.join("child");
+    write(
+        &child.join("SKILL.md"),
+        "---\nname: child\ndescription: t\n---\nExplain every finding in prose.\n",
+    );
+}
+
+#[test]
+fn contradiction_between_root_and_import_is_reported() {
+    let ws = temp_dir("contradiction");
+    root_with_import(&ws, "Output must be JSON only.\n{% include \"child\" %}\n");
+    let warnings = lint::lint_workspace(&ws, &CompileOptions::new(ws.clone())).unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("W_SKILL_CONTRADICTION") && w.contains("JSON-only")),
+        "{warnings:?}"
+    );
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn unused_inline_import_is_reported() {
+    let ws = temp_dir("unused");
+    root_with_import(&ws, "no include here\n");
+    let warnings = lint::lint_workspace(&ws, &CompileOptions::new(ws.clone())).unwrap();
+    assert!(
+        warnings.iter().any(|w| w.contains("W_IMPORT_UNUSED")),
+        "{warnings:?}"
+    );
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn ctx_unknown_fallthrough_is_reported() {
+    let ws = temp_dir("ctx");
+    let dir = ws.join("s");
+    write(
+        &dir.join("SKILL.md"),
+        "---\nname: s\ndescription: t\n---\nfallback\n",
+    );
+    write(
+        &dir.join("skill.v2.yaml"),
+        "name: s\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\n",
+    );
+    write(
+        &dir.join("SKILL.tmpl.md"),
+        "{% if ctx.model.reasoning_tier == \"high\" %}x{% endif %}\n",
+    );
+    let warnings = lint::lint_workspace(&ws, &CompileOptions::new(ws.clone())).unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("W_CTX_UNKNOWN_FALLTHROUGH")),
+        "{warnings:?}"
+    );
+    let _ = fs::remove_dir_all(&ws);
+}
