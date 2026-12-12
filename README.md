@@ -53,6 +53,12 @@ quarantine placeholders, tool-permission monotonicity), the restricted template 
 canonical output, provenance, the canonical directory digest, and a 2-tool MCP stdio
 server (`serve`).
 
+Ecosystem compatibility is test-enforced, not just claimed: the template subset is
+differentially tested against Jinja2 (`minijinja`) with every divergence pinned, params
+against JSON Schema Draft 2020-12 (`jsonschema`), manifest versions against SemVer, and
+every `SKILL.md` against the agentskills.io v1 frontmatter rules. These are dev-only
+dependencies - the shipped binary uses neither Jinja nor a full JSON Schema validator.
+
 Known limits of the reference implementation: `git:` resolution requires `git` on PATH
 (tested against a local remote); contradiction lint covers output-format and verbosity
 conflicts only (tool and severity-threshold detectors are not implemented); signatures

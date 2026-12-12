@@ -160,7 +160,15 @@ fn type_ok(typ: &str, value: &Value) -> bool {
     match typ {
         "string" => value.is_string(),
         "number" => value.is_number(),
-        "integer" => value.as_i64().is_some() || value.as_u64().is_some(),
+        // JSON Schema counts integral floats (2.0) as integers.
+        "integer" => {
+            value.as_i64().is_some()
+                || value.as_u64().is_some()
+                || value
+                    .as_f64()
+                    .map(|f| f.is_finite() && f.fract() == 0.0)
+                    .unwrap_or(false)
+        }
         "boolean" => value.is_boolean(),
         "array" => value.is_array(),
         "object" => value.is_object(),

@@ -147,7 +147,10 @@ Allowed JSON Schema (Draft 2020-12) keywords: `type` (`string`, `number`,
 `$ref`, `$defs`, `format`, `oneOf`, `anyOf`, `allOf`, `not`, `if`/`then`/`else`,
 `patternProperties`, `dependencies`, `const`, and anything else are
 `E_PARAM_SCHEMA_UNSUPPORTED`. The subset is small enough for a few-hundred-line
-validator in any language.
+validator in any language. It is differentially tested against a full Draft
+2020-12 validator: for every supported keyword the reference compiler's verdict
+matches the standard, and `integer` follows JSON Schema by accepting integral
+floats (`2.0`).
 
 ### 5.2 Regex flavor
 
@@ -308,6 +311,21 @@ Unicode lowercase; array elements joined by `join` follow the interpolation tabl
 - A block tag alone on a line consumes the whole line.
 - `{%-` and `-%}` trim adjacent whitespace explicitly.
 - `{{ ... }}` never trims.
+
+### 7.5 Relationship to Jinja2
+
+The syntax is a subset of Jinja2. The reference compiler's test suite renders a
+shared corpus through both its engine and `minijinja` and asserts identical output
+for the supported subset. The intentional divergences, each pinned by a test:
+
+- numbers interpolate as shortest round-trip (`1`, not `1.0`);
+- `default` also substitutes for `null`, not only for undefined;
+- comparisons never coerce types (a boolean is not equal to a number);
+- block whitespace follows Section 7.4 literally: Jinja's `trim_blocks` /
+  `lstrip_blocks` behavior is not implied, and `{%-` / `-%}` trim adjacent
+  whitespace only.
+
+These are test-enforced so neither engine can drift silently.
 
 ## 8. Canonical Output & Determinism
 
