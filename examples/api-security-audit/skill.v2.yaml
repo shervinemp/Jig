@@ -1,4 +1,4 @@
-# Skills v2 sidecar manifest - see spec/v2.1-draft.md
+# Skills v2 sidecar manifest - see SPEC.md
 name: api-security-audit
 description: Audits REST API endpoints for auth, injection, and validation flaws. Use when reviewing backend routes or preparing a security review.
 version: "1.2.0"

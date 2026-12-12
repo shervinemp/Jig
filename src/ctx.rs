@@ -1,5 +1,5 @@
 //! Static ctx contract: default dictionary and host-payload negotiation
-//! (spec Section 1.3).
+//! (spec Section 6.2).
 
 use serde_json::{json, Map, Value};
 

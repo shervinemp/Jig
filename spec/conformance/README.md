@@ -1,6 +1,6 @@
 # Conformance Suite
 
-An implementation conforms (spec Section 2.6) only if it reproduces every fixture's
+An implementation conforms (SPEC.md Section 1) only if it reproduces every fixture's
 expected result. A fixture is a directory:
 
 ```
@@ -34,11 +34,11 @@ Rules:
 - Fixtures never contain real secrets.
 
 Covered today (7 fixtures): typed params flowing into an inline import with trust
-verified from the lockfile (`params-and-inline`), lazy import references (`lazy-import`),
-ctx `unknown` branch handling (`ctx-unknown-branch`), verbatim blocks plus `join`/`lower`
-filters (`verbatim-and-filters`), and the error paths `E_PARAM_INVALID`,
-`E_IMPORT_CYCLE`, `E_TOOL_ESCALATION`.
+verified from the lockfile (`params-and-inline`), lazy import references
+(`lazy-import`), ctx `unknown` branch handling (`ctx-unknown-branch`), verbatim
+blocks plus `join`/`lower` filters (`verbatim-and-filters`), and the error paths
+`E_PARAM_INVALID`, `E_IMPORT_CYCLE`, `E_TOOL_ESCALATION`.
 
-Still wanted: every operator and whitespace case from Section 2.4, one fixture per
-error code in Section 11, ctx negotiation cases, digest vectors, and a repeated-compile
-determinism assertion.
+Still wanted: every operator and whitespace case from SPEC.md Section 7, one fixture
+per error code in Section 14, ctx negotiation cases, digest vectors, and a
+repeated-compile determinism assertion.

@@ -1,4 +1,4 @@
-//! Canonical directory digest (spec Section 6).
+//! Canonical directory digest (spec Section 9.6).
 
 use std::collections::HashMap;
 use std::fs;

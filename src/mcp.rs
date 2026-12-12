@@ -1,4 +1,4 @@
-//! Minimal MCP stdio server exposing the 2-tool Meta-MCP surface (spec Section 10).
+//! Minimal MCP stdio server exposing the 2-tool Meta-MCP surface (spec Section 13).
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;

@@ -1,4 +1,4 @@
-//! Constrained params schema: checks, defaults, validation (spec Section 8).
+//! Constrained params schema: checks, defaults, validation (spec Section 5).
 
 use serde_json::Value;
 

@@ -9,7 +9,7 @@
     "lockfileVersion": { "const": 2 },
     "sources": {
       "type": "object",
-      "description": "Keyed by canonical source identity (spec Section 4), not by range string.",
+      "description": "Keyed by canonical source identity (SPEC.md Section 9.2), not by range string.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -20,7 +20,7 @@
           "integrity": {
             "type": "string",
             "pattern": "^sha256-[A-Za-z0-9+/]+={0,2}$",
-            "description": "SRI-format canonical directory digest (spec Section 6)."
+            "description": "SRI-format canonical directory digest (SPEC.md Section 9.6)."
           }
         }
       }

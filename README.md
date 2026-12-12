@@ -7,9 +7,7 @@ Design and reference material for a deterministic, composable superset of the
 
 - `CRITIQUE.md` - audit of the original "Designing Skills v2" proposal and its 2.0-rc1
   spec, with severity ratings and remedies.
-- `spec/v2.1-draft.md` - corrected normative sections: versioning, canonical
-  determinism, trust model, import grammar, resolution/lockfile, directory digests,
-  build workflow, params profile, contradiction lint, and the Meta-MCP tool surface.
+- `SPEC.md` - the complete v2.1 specification (consolidated; supersedes 2.0-rc1).
 - `spec/schemas/` - JSON Schemas for `skill.v2.yaml`, the static `ctx` payload, and
   `skills.lock.json`.
 - `spec/conformance/` - conformance fixture format and required coverage.

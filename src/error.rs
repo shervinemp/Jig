@@ -1,4 +1,4 @@
-//! Structured errors shared by the compiler (spec Section 11).
+//! Structured errors shared by the compiler (spec Section 14).
 
 #[derive(Debug, Clone)]
 pub struct SkillError {
