@@ -14,9 +14,35 @@ fn main() {
     }
 }
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn run() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let wants_help = args.iter().any(|a| a == "--help" || a == "-h");
     match args.first().map(String::as_str) {
+        None => {
+            print_root_help();
+            Ok(())
+        }
+        Some("help") => {
+            match args.get(1) {
+                Some(command) => print_command_help(command),
+                None => print_root_help(),
+            }
+            Ok(())
+        }
+        Some("--version") | Some("-V") => {
+            println!("skills {VERSION}");
+            Ok(())
+        }
+        _ if wants_help => {
+            match args.first() {
+                Some(command) if !command.starts_with('-') => print_command_help(command),
+                _ => print_root_help(),
+            }
+            Ok(())
+        }
+        Some("init") => cmd_init(&args[1..]),
         Some("build") => cmd_build(&args[1..]),
         Some("lock") => cmd_lock(&args[1..]),
         Some("lint") => cmd_lint(&args[1..]),
@@ -24,11 +50,118 @@ fn run() -> Result<()> {
         Some("ci") => cmd_ci(&args[1..]),
         Some("wrap") => cmd_wrap(&args[1..]),
         Some("serve") => cmd_serve(&args[1..]),
-        _ => {
-            eprintln!("usage: skills <build|lock|lint|verify|ci|wrap|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
+        Some(other) => {
+            eprintln!("error: unknown command {other:?}");
+            eprintln!("run `skills help` for usage");
             std::process::exit(2);
         }
     }
+}
+
+fn print_root_help() {
+    println!(
+        "\
+skills {VERSION} - compile, verify and serve Skills v2 workspaces
+
+USAGE
+  skills <command> [options] [root]
+
+COMMANDS
+  init      Scaffold a new skill (v1-valid SKILL.md + skill.v2.yaml)
+  build     Compile skills into dist/<name>/SKILL.md
+  lock      Resolve imports and write skills.lock.json
+  lint      Check a workspace for warnings
+  verify    Verify lockfile digests and signatures
+  ci        lock --check + verify + build --check
+  wrap      Print a flattened params schema for an import
+  serve     Run the MCP stdio server
+  help      Show help (try: skills help build)
+
+COMMON OPTIONS
+  --check              Compare instead of writing (build, lock)
+  --params key=value   Set a skill parameter (repeatable)
+  --skill <name>       Restrict to one skill
+  --ctx <file.json>    Host context payload
+  --help, -h           Show help for a command
+  --version            Show the version
+
+EXAMPLES
+  skills init my-skill
+  skills build my-skill
+  skills serve ."
+    );
+}
+
+fn print_command_help(command: &str) {
+    let text = match command {
+        "init" => {
+            "\
+skills init [dir] [--name <name>] [--description <text>]
+
+Scaffold a new skill: a v1-valid SKILL.md plus skill.v2.yaml.
+Refuses to overwrite existing files.
+
+EXAMPLES
+  skills init my-skill
+  skills init . --name release-notes --description \"Writes release notes from a diff.\""
+        }
+        "build" => {
+            "\
+skills build [root] [--skill <name>] [--params key=value] [--check] [--ctx <file>]
+
+Compile matching skills into <root>/dist/<name>/SKILL.md plus provenance.json.
+With --check, compare against committed artifacts and fail on drift.
+
+EXAMPLES
+  skills build .
+  skills build examples --skill api-security-audit --params framework=fastapi"
+        }
+        "lock" => {
+            "\
+skills lock [root] [--check]
+
+Resolve imports and write skills.lock.json (or verify it with --check)."
+        }
+        "lint" => {
+            "\
+skills lint [root]
+
+Print workspace warnings (unused imports, ctx fallthrough, contradictions)."
+        }
+        "verify" => {
+            "\
+skills verify [root]
+
+Check lockfile digests and Ed25519 signatures of every pinned source."
+        }
+        "ci" => {
+            "\
+skills ci [root] [--skill <name>] [--params key=value] [--ctx <file>]
+
+Run the full pipeline: lock --check, verify, then build --check for committed
+artifacts."
+        }
+        "wrap" => {
+            "\
+skills wrap <skill-dir> --import <alias> [--include a,b] [--exclude c]
+            [--rename child=parent] [--root <workspace>]
+
+Print the merged params schema and the binding block for an import, to paste
+into skill.v2.yaml."
+        }
+        "serve" => {
+            "\
+skills serve [root]
+
+Run the MCP stdio server exposing search_skills and load_skill for the
+workspace."
+        }
+        _ => {
+            print_root_help();
+            return;
+        }
+    };
+    println!("{text}");
 }
 
 struct CommonArgs {
@@ -77,6 +210,12 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
                         SkillError::new("E_CLI_USAGE", "--ctx needs a file")
                     })?));
             }
+            other if other.starts_with('-') => {
+                return Err(SkillError::new(
+                    "E_CLI_USAGE",
+                    format!("unknown option {other:?} (try: skills help)"),
+                ));
+            }
             other => out.root = PathBuf::from(other),
         }
         i += 1;
@@ -114,6 +253,132 @@ fn discover_skills(root: &Path) -> Result<Vec<PathBuf>> {
 fn display_path(path: &Path) -> String {
     let text = path.display().to_string();
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
+fn slugify(input: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = false;
+    for c in input.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+            last_dash = false;
+        } else if !last_dash && !out.is_empty() {
+            out.push('-');
+            last_dash = true;
+        }
+    }
+    out.truncate(64);
+    while out.ends_with('-') {
+        out.pop();
+    }
+    if out.is_empty() {
+        "my-skill".to_string()
+    } else {
+        out
+    }
+}
+
+/// Single-quote a value for YAML ('' escapes a quote).
+fn yaml_scalar(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn cmd_init(args: &[String]) -> Result<()> {
+    let mut dir = PathBuf::from(".");
+    let mut name: Option<String> = None;
+    let mut description: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--name" => {
+                i += 1;
+                name = Some(
+                    args.get(i)
+                        .cloned()
+                        .ok_or_else(|| SkillError::new("E_CLI_USAGE", "--name needs a value"))?,
+                );
+            }
+            "--description" => {
+                i += 1;
+                description = Some(args.get(i).cloned().ok_or_else(|| {
+                    SkillError::new("E_CLI_USAGE", "--description needs a value")
+                })?);
+            }
+            other if other.starts_with('-') => {
+                return Err(SkillError::new(
+                    "E_CLI_USAGE",
+                    format!("unknown option {other:?} (try: skills help init)"),
+                ));
+            }
+            other => dir = PathBuf::from(other),
+        }
+        i += 1;
+    }
+
+    let folder = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "my-skill".to_string());
+    let name = name.unwrap_or_else(|| slugify(&folder));
+    let valid = !name.is_empty()
+        && name.len() <= 64
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid {
+        return Err(SkillError::new(
+            "E_CLI_USAGE",
+            format!(
+                "invalid skill name {name:?}: use lowercase letters, digits and single hyphens (max 64)"
+            ),
+        ));
+    }
+
+    let description = description
+        .unwrap_or_else(|| {
+            "Describe what this skill does and when an agent should use it.".to_string()
+        })
+        .replace(['\r', '\n'], " ");
+    if description.chars().count() > 1024 {
+        return Err(SkillError::new(
+            "E_CLI_USAGE",
+            "description must be 1024 characters or fewer",
+        ));
+    }
+
+    fs::create_dir_all(&dir)?;
+    let skill_md = dir.join("SKILL.md");
+    let manifest = dir.join("skill.v2.yaml");
+    if skill_md.exists() || manifest.exists() {
+        return Err(SkillError::new(
+            "E_CLI_USAGE",
+            format!(
+                "{} already contains a skill; refusing to overwrite",
+                display_path(&dir)
+            ),
+        ));
+    }
+
+    let skill = format!(
+        "---\nname: {name}\ndescription: {description_yaml}\n---\n\n# {name}\n\n{description}\n\n## Instructions\n\n1. Replace this step with the real workflow.\n2. Keep `SKILL.md` valid for v1 tools; its body is also the v2 template until you add `SKILL.tmpl.md`.\n",
+        description_yaml = yaml_scalar(&description),
+    );
+    let yaml = format!(
+        "name: {name}\ndescription: {description_yaml}\nversion: \"0.1.0\"\nformat: \"2.1\"\n\n# Optional: declare parameters (JSON Schema subset, see SPEC.md Section 5).\n# params:\n#   type: object\n#   additionalProperties: false\n#   properties:\n#     language:\n#       type: string\n#       default: English\n",
+        description_yaml = yaml_scalar(&description),
+    );
+    fs::write(&skill_md, skill)?;
+    fs::write(&manifest, yaml)?;
+
+    println!("created {}", display_path(&skill_md));
+    println!("created {}", display_path(&manifest));
+    println!("next: skills build {}", display_path(&dir));
+    println!("      skills serve {}", display_path(&dir));
+    Ok(())
 }
 
 fn cmd_build(args: &[String]) -> Result<()> {

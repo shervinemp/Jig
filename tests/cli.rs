@@ -1,0 +1,84 @@
+//! End-to-end tests for the `skills` binary's usability surface.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "skills-v2-cli-{}-{tag}-{unique}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn skills(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_skills"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn help_and_version_exit_zero() {
+    let out = skills(&["help"]);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("COMMANDS"));
+    assert!(text.contains("init"));
+
+    let out = skills(&["build", "--help"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("skills build"));
+
+    let out = skills(&["--version"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains(env!("CARGO_PKG_VERSION")));
+}
+
+#[test]
+fn init_scaffolds_a_buildable_skill() {
+    let dir = temp_dir("init");
+    let target = dir.join("demo-skill");
+    let path = target.to_str().unwrap();
+
+    let out = skills(&["init", path]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(target.join("SKILL.md").is_file());
+    assert!(target.join("skill.v2.yaml").is_file());
+
+    let out = skills(&["build", path]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(target
+        .join("dist")
+        .join("demo-skill")
+        .join("SKILL.md")
+        .is_file());
+
+    // Never overwrite an existing skill.
+    let out = skills(&["init", path]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("refusing to overwrite"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unknown_option_is_a_usage_error() {
+    let out = skills(&["build", "--bogus"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("E_CLI_USAGE"));
+}

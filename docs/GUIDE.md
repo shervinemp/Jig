@@ -189,6 +189,18 @@ other top-level key, which is why v2 data lives in the sidecar.
 | `requires.ctx_capabilities.tools` | no | capability names the skill expects |
 | `imports` | no | alias -> `{ref, mode, params?, precedence?}` |
 
+### Editor support
+
+`spec/schemas/skill.v2.schema.json` drives autocomplete and validation in YAML
+editors. Add this as the first line of a manifest (it is a comment, not a key):
+
+```yaml
+# yaml-language-server: $schema=../spec/schemas/skill.v2.schema.json
+```
+
+VS Code with the YAML extension picks it up automatically; adjust the relative
+path to your repo layout.
+
 ### SKILL.tmpl.md (optional)
 
 The v2 template. If absent, the `SKILL.md` body is compiled as the template.
