@@ -493,6 +493,9 @@ Checks: unused inline imports, ctx conditionals that ignore `"unknown"`,
 and contradictory directives in an import closure (JSON-only vs prose,
 terse vs exhaustive).
 
+`skills ci` chains the whole pipeline: lockfile consistency, digest/signature
+verification, and `build --check` for committed artifacts.
+
 A minimal GitHub Actions pipeline (the repo's own `.github/workflows/ci.yml`
 runs `cargo fmt --check` and the Rust test suite on Linux, Windows, and macOS):
 

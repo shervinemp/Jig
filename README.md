@@ -39,6 +39,7 @@ skills build  examples --skill api-security-audit --params framework=fastapi
 skills build  examples --skill api-security-audit --params framework=fastapi --check
 skills lint   examples
 skills verify examples                                  # signatures + directory digests
+skills ci     examples --skill owasp-api                 # lock --check + verify + build --check
 skills wrap   examples/api-security-audit --import owasp --rename strictness=severity
 skills serve  examples                                   # MCP stdio server (search_skills, load_skill)
 ```

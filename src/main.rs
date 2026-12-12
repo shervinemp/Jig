@@ -21,10 +21,11 @@ fn run() -> Result<()> {
         Some("lock") => cmd_lock(&args[1..]),
         Some("lint") => cmd_lint(&args[1..]),
         Some("verify") => cmd_verify(&args[1..]),
+        Some("ci") => cmd_ci(&args[1..]),
         Some("wrap") => cmd_wrap(&args[1..]),
         Some("serve") => cmd_serve(&args[1..]),
         _ => {
-            eprintln!("usage: skills <build|lock|lint|verify|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
+            eprintln!("usage: skills <build|lock|lint|verify|ci|wrap|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]");
             std::process::exit(2);
         }
     }
@@ -209,8 +210,7 @@ fn cmd_lint(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn cmd_verify(args: &[String]) -> Result<()> {
-    let common = parse_common(args)?;
+fn do_verify(common: &CommonArgs) -> Result<()> {
     let options = CompileOptions::new(common.root.clone());
     let lock = load_lockfile(&common.root.join("skills.lock.json"))?
         .ok_or_else(|| SkillError::new("E_LOCKFILE_INVALID", "no skills.lock.json"))?;
@@ -256,6 +256,69 @@ fn cmd_verify(args: &[String]) -> Result<()> {
         verified += 1;
     }
     println!("{verified} verified, {unsigned} unsigned");
+    Ok(())
+}
+
+fn cmd_verify(args: &[String]) -> Result<()> {
+    let common = parse_common(args)?;
+    do_verify(&common)
+}
+
+fn cmd_ci(args: &[String]) -> Result<()> {
+    let common = parse_common(args)?;
+
+    // 1. The lockfile must be consistent with the manifests.
+    let lock_path = common.root.join("skills.lock.json");
+    let existing = load_lockfile(&lock_path)?.unwrap_or_default();
+    let options = CompileOptions::new(common.root.clone());
+    let lockfile = lock_workspace(&common.root, &options)?;
+    if existing.lockfile_version != lockfile.lockfile_version
+        || existing.sources != lockfile.sources
+    {
+        return Err(SkillError::new(
+            "E_LOCKFILE_OUTDATED",
+            format!("{} is stale; run skills lock", display_path(&lock_path)),
+        ));
+    }
+
+    // 2. Digests and signatures.
+    do_verify(&common)?;
+
+    // 3. Committed build artifacts must match a fresh compile.
+    let mut build_options = CompileOptions::new(common.root.clone());
+    build_options.lockfile = Some(lockfile);
+    let host_ctx = match &common.ctx {
+        Some(path) => serde_json::from_str(&fs::read_to_string(path)?)?,
+        None => json!({ "ctxVersion": "2.0" }),
+    };
+    let mut checked = 0;
+    for dir in discover_skills(&common.root)? {
+        let name = dir
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if let Some(wanted) = &common.skill {
+            if &name != wanted {
+                continue;
+            }
+        }
+        let artifact = common.root.join("dist").join(&name).join("SKILL.md");
+        if !artifact.is_file() {
+            continue;
+        }
+        let compiled = compile_skill(
+            &dir,
+            Value::Object(common.params.clone()),
+            &host_ctx,
+            &build_options,
+        )?;
+        let committed = fs::read_to_string(&artifact)?;
+        if committed != compiled.markdown {
+            return Err(SkillError::new("E_BUILD_DRIFT", display_path(&artifact)));
+        }
+        checked += 1;
+    }
+    println!("ci: ok ({checked} artifact(s) checked)");
     Ok(())
 }
 

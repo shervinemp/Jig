@@ -534,6 +534,7 @@ and `skills.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
 | `skills build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
 | `skills build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
 | `skills wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. |
+| `skills ci` | One-command pipeline: `lock --check` -> `verify` -> `build --check` for committed artifacts. |
 | `skills lint` | Section 12. |
 
 Recommended CI pipeline: `lock --check` → `verify` → `build --check` → conformance suite.
