@@ -1,5 +1,8 @@
 # Skillbuild
 
+[![CI](https://github.com/shervinemp/Skillbuild/actions/workflows/ci.yml/badge.svg)](https://github.com/shervinemp/Skillbuild/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **Composable, verifiable agent skills.** A deterministic compiler for a strict
 superset of the [Agent Skills](https://agentskills.io) format: a plain `SKILL.md`
 keeps working everywhere; add a sidecar when you need parameters, imports,
@@ -24,7 +27,8 @@ integrity, or a server.
 ## 60-second quickstart
 
 ```powershell
-cargo build --release          # binary at target/release/skillbuild
+cargo install --path .        # puts `skillbuild` on PATH
+# or: cargo build --release   # binary at target/release/skillbuild
 skillbuild init my-skill             # v1-valid SKILL.md + skillbuild.yaml
 skillbuild build my-skill            # compiles to my-skill/dist/my-skill/SKILL.md
 skillbuild serve .                   # MCP stdio server over the workspace
