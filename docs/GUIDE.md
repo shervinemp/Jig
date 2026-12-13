@@ -478,7 +478,7 @@ Harness configuration is one entry:
 ```json
 {
   "mcpServers": {
-    "skills": { "command": "skills", "args": ["serve", "/absolute/path/to/workspace"] }
+    "skillbuild": { "command": "skillbuild", "args": ["serve", "/absolute/path/to/workspace"] }
   }
 }
 ```
