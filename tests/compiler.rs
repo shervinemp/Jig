@@ -98,6 +98,9 @@ fn examples_compile_deterministically() {
         .contains("<!-- skill-import: owasp (1.3.4) trust: verified"));
     assert!(first.markdown.contains("**high** strictness"));
     assert!(first.markdown.contains("available-lazy-imports"));
+    // Lazy references name the real skill, not the parent-local alias.
+    assert!(first.markdown.contains("load_skill(name=\"sarif-output\")"));
+    assert!(!first.markdown.contains("load_skill(name=\"sarif\")"));
     assert!(first.markdown.ends_with('\n'));
 }
 
@@ -253,5 +256,30 @@ fn ctx_defaults_render_unknown() {
     )
     .unwrap();
     assert_eq!(compiled.markdown, "unknown unknown-branch\n");
+    let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn lazy_reference_names_child_and_carries_bound_params() {
+    let ws = temp_dir("lazy-params");
+    v2_skill(
+        &ws,
+        "child",
+        "params:\n  type: object\n  additionalProperties: false\n  properties:\n    tone:\n      type: string\n      enum: [formal, casual]\n      default: casual\n",
+        "Child body in {{ params.tone }} tone.\n",
+    );
+    v2_skill(
+        &ws,
+        "parent",
+        "imports:\n  kid:\n    ref: \"path:../child\"\n    mode: lazy\n    params:\n      tone: formal\n",
+        "parent body\n",
+    );
+    lock_all(&ws);
+    let mut options = CompileOptions::new(ws.clone());
+    options.lockfile = lockfile::load(&ws.join("skillbuild.lock.json")).unwrap();
+    let compiled = compile_skill(&ws.join("parent"), json!({}), &host_ctx(), &options).unwrap();
+    assert!(compiled
+        .markdown
+        .contains("load_skill(name=\"child\", params={\"tone\":\"formal\"})"));
     let _ = fs::remove_dir_all(&ws);
 }

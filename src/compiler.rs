@@ -688,7 +688,7 @@ fn compile_node(
 
     let scope = json!({ "params": params, "ctx": ctx });
     let mut includes: HashMap<String, String> = HashMap::new();
-    let mut lazy: Vec<(String, Option<String>, String)> = Vec::new();
+    let mut lazy: Vec<(String, String, Value, Option<String>, String)> = Vec::new();
 
     for (alias, import) in &skill.imports {
         let source = resolve_import(&import.reference, &skill.dir, options)?;
@@ -742,6 +742,10 @@ fn compile_node(
                 _ => {}
             }
         }
+        // Params bound by the manifest (explicit + forwarded), before defaults:
+        // lazy references carry them so the later load_skill call reproduces
+        // the binding.
+        let bound_params = child_params.clone();
         if child.is_v2 {
             if let Some(schema) = &child.params {
                 check_schema(schema, &format!("imports.{alias}.params"))?;
@@ -766,7 +770,8 @@ fn compile_node(
                 includes.insert(
                     alias.clone(),
                     format!(
-                        "<!-- skill-import: {alias} downgraded (unverified); load with load_skill(name=\"{alias}\") -->"
+                        "<!-- skill-import: {alias} downgraded (unverified); load with load_skill(name=\"{}\") -->",
+                        child.name
                     ),
                 );
             }
@@ -798,6 +803,8 @@ fn compile_node(
         } else {
             lazy.push((
                 alias.clone(),
+                child.name.clone(),
+                bound_params,
                 if child.is_v2 {
                     Some(child.version.clone())
                 } else {
@@ -828,15 +835,23 @@ fn compile_node(
     }
     if !lazy.is_empty() {
         let mut section = String::from("<!-- available-lazy-imports -->\n");
-        for (alias, version, reference) in &lazy {
-            match version {
-                Some(version) => section.push_str(&format!(
-                    "- `{alias}` (`{reference}` @ {version}): call `load_skill(name=\"{alias}\")` when needed.\n"
-                )),
-                None => section.push_str(&format!(
-                    "- `{alias}` (`{reference}`): call `load_skill(name=\"{alias}\")` when needed.\n"
-                )),
-            }
+        for (alias, name, params, version, reference) in &lazy {
+            let params_hint = match params {
+                Value::Object(map) if !map.is_empty() => {
+                    format!(
+                        ", params={}",
+                        serde_json::to_string(params).unwrap_or_default()
+                    )
+                }
+                _ => String::new(),
+            };
+            let version_hint = version
+                .as_ref()
+                .map(|version| format!(" @ {version}"))
+                .unwrap_or_default();
+            section.push_str(&format!(
+                "- `{alias}` (`{reference}`{version_hint}): call `load_skill(name=\"{name}\"{params_hint})` when needed.\n"
+            ));
         }
         append_section(&mut body, &section);
     }

@@ -325,7 +325,9 @@ imports:
 - `inline`: compiled with its bound params and inserted where
   `{% include "alias" %}` appears (or appended if never included).
 - `lazy`: only a reference entry is emitted; the model calls
-  `load_skill(name="sarif")` if the task reaches that point.
+  `load_skill(name="sarif-output", params={...})` if the task reaches that
+  point. The entry names the child skill (not the parent-local alias) and
+  carries the params the manifest bound, so the call reproduces the binding.
 - Git refs: `git:<host>/<repo>//<skill-path>@<ref>` where ref is a SemVer
   range (`^1.3.0`, `~1.3.0`, `1.3.0`), `branch:name`, or a commit SHA.
 - Max transitive depth 3 by default; cycles are errors.
@@ -633,7 +635,7 @@ Report only actionable findings with a clear attack path.
 When formatting machine-readable output, load the `sarif` sub-skill.
 
 <!-- available-lazy-imports -->
-- `sarif` (`path:../shared/sarif-output`): call `load_skill(name="sarif")` when needed.
+- `sarif` (`path:../shared/sarif-output`): call `load_skill(name="sarif-output")` when needed.
 ```
 
 ### C. Cross-repo pinned import
