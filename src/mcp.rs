@@ -1,16 +1,26 @@
-//! Minimal MCP stdio server exposing the 2-tool Meta-MCP surface (spec Section 13).
+//! Minimal MCP stdio server: the 2-tool Meta-MCP surface plus the SEP-2640
+//! Skills Extension (`io.modelcontextprotocol/skills`) over resources
+//! (spec Section 13).
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::io::{self, BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+use base64::Engine;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::compiler::{compile_skill, relative_identity, CompileOptions};
 use crate::digest::dir_digest;
 use crate::error::{Result, SkillError};
 use crate::lockfile;
-use crate::manifest::{discover_skills, load_skill};
+use crate::manifest::{self, discover_skills, load_skill};
+
+const SKILLS_EXTENSION: &str = "io.modelcontextprotocol/skills";
+const MAX_SKILL_RESOURCES: usize = 512;
+const MAX_SKILL_BYTES: u64 = 16 * 1024 * 1024;
 
 pub fn serve(root: &Path) -> Result<()> {
     let stdin = io::stdin();
@@ -42,6 +52,19 @@ pub fn serve(root: &Path) -> Result<()> {
 
 fn ok_response(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
+}
+
+/// Resource-layer failures are protocol errors, not server crashes: SEP-2640
+/// prescribes `-32602` for unknown skills/resources.
+fn rpc_result(id: Value, result: Result<Value>) -> Value {
+    match result {
+        Ok(result) => ok_response(id, result),
+        Err(e) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": -32602, "message": format!("{}: {}", e.code, e.message) }
+        }),
+    }
 }
 
 fn session_ctx() -> &'static Mutex<Option<Value>> {
@@ -77,13 +100,24 @@ fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
                 id,
                 json!({
                     "protocolVersion": version,
-                    "capabilities": { "tools": { "listChanged": false } },
+                    "capabilities": {
+                        "tools": { "listChanged": false },
+                        "resources": {},
+                        "extensions": {
+                            SKILLS_EXTENSION: { "directoryRead": true }
+                        }
+                    },
                     "serverInfo": { "name": "skillbuild", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
         }
         "ping" => ok_response(id, json!({})),
         "tools/list" => ok_response(id, json!({ "tools": tool_definitions() })),
+        "skills/list" => rpc_result(id, skills_list(root)),
+        "skills/get" => rpc_result(id, skills_get(root, &params)),
+        "resources/list" => rpc_result(id, resources_list(root)),
+        "resources/read" => rpc_result(id, resources_read(root, &params)),
+        "resources/directory/read" => rpc_result(id, directory_read(root, &params)),
         "tools/call" => match call_tool(root, &params) {
             Ok(result) => ok_response(id, result),
             Err(e) => ok_response(
@@ -317,4 +351,316 @@ fn load_skill_tool(root: &Path, args: &Value, host_ctx: &Value) -> Result<Value>
             }
         }
     }))
+}
+
+// -------------------------------------------------- SEP-2640 Skills Extension
+//
+// Resources serve the skill *source* files verbatim (`skill://<path>/<file>`),
+// because SEP-2640 hosts verify per-file SHA-256 digests and frontmatter
+// identity. Parameterized, ctx-aware compiled output stays on the tools
+// surface (`load_skill`).
+
+#[derive(Clone)]
+struct FileEntry {
+    uri: String,
+    name: String,
+    mime: &'static str,
+    description: Option<String>,
+    path: PathBuf,
+    size: u64,
+    digest: String,
+}
+
+struct SkillEntry {
+    uri: String,
+    frontmatter: Value,
+    resources: Vec<String>,
+}
+
+#[derive(Default)]
+struct Catalog {
+    skills: Vec<SkillEntry>,
+    files: BTreeMap<String, FileEntry>,
+    dirs: BTreeSet<String>,
+}
+
+fn sha256_digest(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    format!(
+        "sha256:{}",
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    )
+}
+
+fn mime_for(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "md" | "markdown" => "text/markdown",
+        "json" => "application/json",
+        "yaml" | "yml" => "application/yaml",
+        "toml" => "application/toml",
+        "py" => "text/x-python",
+        "sh" => "application/x-sh",
+        "js" | "mjs" => "text/javascript",
+        "ts" => "text/typescript",
+        "html" => "text/html",
+        "css" => "text/css",
+        "xml" => "application/xml",
+        "csv" => "text/csv",
+        "txt" => "text/plain",
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Walk one skill directory. Hidden entries are not served (they are the
+/// likeliest place for local secrets).
+fn walk_skill(
+    dir: &Path,
+    rel: &str,
+    files: &mut Vec<(String, PathBuf)>,
+    dirs: &mut Vec<String>,
+) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let child = if rel.is_empty() {
+            name
+        } else {
+            format!("{rel}/{name}")
+        };
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
+            dirs.push(child.clone());
+            walk_skill(&entry.path(), &child, files, dirs)?;
+        } else if file_type.is_file() {
+            files.push((child, entry.path()));
+        }
+    }
+    Ok(())
+}
+
+fn build_catalog(root: &Path) -> Result<Catalog> {
+    // First pass: frontmatter name per skill, to resolve URI collisions.
+    let mut loaded = Vec::new();
+    let mut name_counts: BTreeMap<String, usize> = BTreeMap::new();
+    for dir in discover_skills(root)? {
+        let md_path = dir.join("SKILL.md");
+        let text = fs::read_to_string(&md_path)?;
+        let (front, _) = manifest::split_frontmatter(&text);
+        let frontmatter = if front.trim().is_empty() {
+            json!({})
+        } else {
+            manifest::yaml_json(&front)?
+        };
+        let Some(name) = frontmatter.get("name").and_then(Value::as_str) else {
+            eprintln!(
+                "warning: {}: SKILL.md has no name; not served over the skills extension",
+                md_path.display()
+            );
+            continue;
+        };
+        *name_counts.entry(name.to_string()).or_default() += 1;
+        loaded.push((dir, name.to_string(), frontmatter));
+    }
+
+    let mut catalog = Catalog::default();
+    for (dir, name, frontmatter) in loaded {
+        let rel = relative_identity(&dir, root).replace('\\', "/");
+        let parent = rel.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+        let unique = name_counts.get(&name).copied() == Some(1);
+        let skill_path = if unique || parent.is_empty() {
+            name.clone()
+        } else {
+            format!("{parent}/{name}")
+        };
+        let skill_uri = format!("skill://{skill_path}");
+        let md_uri = format!("{skill_uri}/SKILL.md");
+
+        let mut raw_files = Vec::new();
+        let mut raw_dirs = Vec::new();
+        walk_skill(&dir, "", &mut raw_files, &mut raw_dirs)?;
+        raw_files.sort();
+        raw_dirs.sort();
+        raw_dirs.dedup();
+
+        let mut total: u64 = 0;
+        let mut entries = Vec::new();
+        for (rel_path, path) in &raw_files {
+            let bytes = fs::read(path)?;
+            total += bytes.len() as u64;
+            entries.push((rel_path.clone(), path.clone(), bytes));
+        }
+        if entries.len() > MAX_SKILL_RESOURCES || total > MAX_SKILL_BYTES {
+            eprintln!(
+                "warning: skill {name:?} exceeds the SEP-2640 limits; not served over the skills extension"
+            );
+            continue;
+        }
+
+        let mut resource_uris = Vec::new();
+        for (rel_path, path, bytes) in entries {
+            let uri = format!("{skill_uri}/{rel_path}");
+            let description = if uri == md_uri {
+                frontmatter
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            } else {
+                None
+            };
+            let name = rel_path.rsplit('/').next().unwrap_or(&rel_path).to_string();
+            catalog.files.insert(
+                uri.clone(),
+                FileEntry {
+                    uri: uri.clone(),
+                    name,
+                    mime: mime_for(&path),
+                    description,
+                    path,
+                    size: bytes.len() as u64,
+                    digest: sha256_digest(&bytes),
+                },
+            );
+            resource_uris.push(uri);
+        }
+
+        catalog.dirs.insert(skill_uri.clone());
+        for sub in raw_dirs {
+            catalog.dirs.insert(format!("{skill_uri}/{sub}"));
+        }
+        catalog.skills.push(SkillEntry {
+            uri: md_uri,
+            frontmatter,
+            resources: resource_uris,
+        });
+    }
+    Ok(catalog)
+}
+
+fn skill_entry_json(skill: &SkillEntry, files: &BTreeMap<String, FileEntry>) -> Value {
+    let resources: Vec<Value> = skill
+        .resources
+        .iter()
+        .filter_map(|uri| files.get(uri))
+        .map(|f| json!({ "uri": f.uri, "digest": f.digest, "size": f.size }))
+        .collect();
+    json!({
+        "uri": skill.uri,
+        "frontmatter": skill.frontmatter,
+        "resources": resources,
+    })
+}
+
+fn skills_list(root: &Path) -> Result<Value> {
+    let catalog = build_catalog(root)?;
+    let skills: Vec<Value> = catalog
+        .skills
+        .iter()
+        .map(|s| skill_entry_json(s, &catalog.files))
+        .collect();
+    Ok(json!({ "resultType": "complete", "skills": skills }))
+}
+
+fn skills_get(root: &Path, params: &Value) -> Result<Value> {
+    let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+    let catalog = build_catalog(root)?;
+    let skill = catalog
+        .skills
+        .iter()
+        .find(|s| s.uri == uri)
+        .ok_or_else(|| SkillError::new("E_SKILL_NOT_FOUND", format!("no skill at {uri:?}")))?;
+    Ok(json!({
+        "resultType": "complete",
+        "skill": skill_entry_json(skill, &catalog.files),
+    }))
+}
+
+fn resource_json(file: &FileEntry) -> Value {
+    let mut resource = json!({
+        "uri": file.uri,
+        "name": file.name,
+        "mimeType": file.mime,
+    });
+    if let Some(description) = &file.description {
+        resource["description"] = json!(description);
+    }
+    resource
+}
+
+fn resources_list(root: &Path) -> Result<Value> {
+    let catalog = build_catalog(root)?;
+    let resources: Vec<Value> = catalog.files.values().map(resource_json).collect();
+    Ok(json!({ "resources": resources }))
+}
+
+fn resources_read(root: &Path, params: &Value) -> Result<Value> {
+    let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+    let catalog = build_catalog(root)?;
+    let file = catalog.files.get(uri).ok_or_else(|| {
+        SkillError::new("E_RESOURCE_NOT_FOUND", format!("unknown resource {uri:?}"))
+    })?;
+    let bytes = fs::read(&file.path)?;
+    let content = match String::from_utf8(bytes) {
+        Ok(text) => json!({ "uri": file.uri, "mimeType": file.mime, "text": text }),
+        Err(e) => json!({
+            "uri": file.uri,
+            "mimeType": file.mime,
+            "blob": base64::engine::general_purpose::STANDARD.encode(e.into_bytes()),
+        }),
+    };
+    Ok(json!({ "contents": [content] }))
+}
+
+fn directory_read(root: &Path, params: &Value) -> Result<Value> {
+    let uri = params
+        .get("uri")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim_end_matches('/');
+    let catalog = build_catalog(root)?;
+    if !catalog.dirs.contains(uri) {
+        return Err(SkillError::new(
+            "E_RESOURCE_NOT_FOUND",
+            format!("not a directory resource {uri:?}"),
+        ));
+    }
+    let prefix = format!("{uri}/");
+    let mut resources = Vec::new();
+    for (child_uri, file) in &catalog.files {
+        if let Some(rest) = child_uri.strip_prefix(&prefix) {
+            if !rest.contains('/') {
+                resources.push(resource_json(file));
+            }
+        }
+    }
+    for child_uri in &catalog.dirs {
+        if let Some(rest) = child_uri.strip_prefix(&prefix) {
+            if !rest.is_empty() && !rest.contains('/') {
+                resources.push(json!({
+                    "uri": child_uri,
+                    "name": rest,
+                    "mimeType": "inode/directory",
+                }));
+            }
+        }
+    }
+    Ok(json!({ "resources": resources }))
 }

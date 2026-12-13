@@ -36,13 +36,13 @@ pub struct Skill {
     pub allowed_tools: Vec<String>,
 }
 
-fn yaml_json(text: &str) -> Result<Value> {
+pub(crate) fn yaml_json(text: &str) -> Result<Value> {
     let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(text)
         .map_err(|e| SkillError::new("E_YAML_UNSUPPORTED", e.to_string()))?;
     serde_json::to_value(yaml).map_err(|e| SkillError::new("E_MANIFEST_INVALID", e.to_string()))
 }
 
-fn split_frontmatter(text: &str) -> (String, String) {
+pub(crate) fn split_frontmatter(text: &str) -> (String, String) {
     let t = text
         .trim_start_matches('\u{feff}')
         .replace("\r\n", "\n")

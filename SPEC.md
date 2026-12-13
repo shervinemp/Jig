@@ -613,6 +613,26 @@ authority and pruned first during compaction). Production harnesses should expos
 both from one server, promote trusted skills to a durable instruction block, and
 quarantine untrusted ones.
 
+### 13.5 SEP-2640 Skills Extension (resources)
+
+The reference server also implements the official MCP Skills Extension
+(`io.modelcontextprotocol/skills`, SEP-2640) as a compatibility layer:
+
+- `skills/list` and `skills/get` enumerate skills as
+  `skill://<path>/<file>` resources with verbatim `SKILL.md` frontmatter and
+  per-file `sha256:` digests + sizes.
+- `resources/read` serves the skill's source files **verbatim** - never compiled
+  output - because SEP-2640 hosts verify digests and frontmatter identity. A
+  nested skill's `SKILL.md` is ordinary content from its parent's perspective.
+- `resources/directory/read` (`directoryRead: true`) lists direct children of a
+  directory resource; directories are `inode/directory`.
+- Hidden files and directories are never served (the likeliest place for local
+  secrets), and a skill exceeding the SEP limits (512 resources, 16 MiB) is
+  omitted from the extension with a stderr warning.
+
+Parameterized, ctx-aware output remains on the tools surface: the resources
+interface carries no params or session ctx, by SEP-2640's design.
+
 ## 14. Error Registry
 
 `Ref` = enforced by the reference compiler in `src/`.
@@ -653,6 +673,7 @@ quarantine untrusted ones.
 | `E_REF_UNSUPPORTED` | scheme not supported by this resolver | yes |
 | `E_VERSION_PIN_MISMATCH` | `load_skill` pin differs from the resolved version | yes |
 | `E_TOOL_UNKNOWN` | unknown MCP tool name | yes |
+| `E_RESOURCE_NOT_FOUND` | unknown MCP resource or directory URI (SEP-2640 layer) | yes |
 | `E_BUILD_DRIFT` | committed artifact differs from recompiled output | yes |
 | `E_FILENAME_COLLISION` | paths collide case-insensitively | yes |
 | `E_UNSUPPORTED_FILE` | FIFO/device/socket in a skill directory | yes |

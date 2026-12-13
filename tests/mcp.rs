@@ -1,22 +1,20 @@
 //! End-to-end test of the MCP stdio server (`skillbuild serve`).
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
-fn examples_root() -> String {
+fn examples_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("examples")
         .canonicalize()
         .unwrap()
-        .to_string_lossy()
-        .to_string()
 }
 
-#[test]
-fn mcp_stdio_roundtrip() {
+fn serve_requests(requests: &[&str]) -> Vec<Value> {
     let exe = env!("CARGO_BIN_EXE_skillbuild");
     let mut child = Command::new(exe)
         .arg("serve")
@@ -26,7 +24,23 @@ fn mcp_stdio_roundtrip() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        for request in requests {
+            writeln!(stdin, "{request}").unwrap();
+        }
+    } // EOF: the server finishes and exits
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
 
+#[test]
+fn mcp_stdio_roundtrip() {
     let requests = [
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","_meta":{"skillbuild/session-ctx":{"ctxVersion":"1.0","model":{"reasoning_tier":"standard"}}}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
@@ -35,38 +49,107 @@ fn mcp_stdio_roundtrip() {
         r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit"}}}"#,
         r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit","params":{"framework":"fastapi"}}}}"#,
     ];
-    {
-        let mut stdin = child.stdin.take().unwrap();
-        for request in requests {
-            writeln!(stdin, "{request}").unwrap();
-        }
-    } // EOF: the server finishes and exits
+    let responses = serve_requests(&requests);
+    assert_eq!(
+        responses.len(),
+        5,
+        "notifications get no response: {responses:?}"
+    );
 
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    let text = String::from_utf8(output.stdout).unwrap();
-    let lines: Vec<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 5, "notifications get no response: {text}");
+    assert_eq!(responses[0]["result"]["serverInfo"]["name"], "skillbuild");
+    assert!(responses[0]["result"]["capabilities"]["tools"].is_object());
 
-    let init: Value = serde_json::from_str(lines[0]).unwrap();
-    assert_eq!(init["result"]["serverInfo"]["name"], "skillbuild");
-    assert!(init["result"]["capabilities"]["tools"].is_object());
-
-    let search: Value = serde_json::from_str(lines[1]).unwrap();
-    let payload = search["result"]["content"][0]["text"].as_str().unwrap();
+    let payload = responses[1]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
     assert!(payload.contains("owasp-api"));
 
-    let load: Value = serde_json::from_str(lines[2]).unwrap();
-    let markdown = load["result"]["content"][0]["text"].as_str().unwrap();
+    let markdown = responses[2]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
     assert!(markdown.contains("**high** strictness"));
 
-    let bad: Value = serde_json::from_str(lines[3]).unwrap();
+    let bad = &responses[3];
     assert_eq!(bad["result"]["isError"], true);
     let error = bad["result"]["content"][0]["text"].as_str().unwrap();
     assert!(error.contains("E_PARAM_INVALID"));
     assert!(error.contains("params.framework"));
 
-    let ctx_load: Value = serde_json::from_str(lines[4]).unwrap();
-    let markdown = ctx_load["result"]["content"][0]["text"].as_str().unwrap();
+    let markdown = responses[4]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
     assert!(markdown.contains("Follow this exact sequence per file"));
+}
+
+#[test]
+fn skills_extension_over_resources() {
+    let requests = [
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#,
+        r#"{"jsonrpc":"2.0","id":2,"method":"skills/list"}"#,
+        r#"{"jsonrpc":"2.0","id":3,"method":"skills/get","params":{"uri":"skill://owasp-api/SKILL.md"}}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"skills/get","params":{"uri":"skill://nope/SKILL.md"}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"skill://owasp-api/SKILL.md"}}"#,
+        r#"{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"skill://owasp-api/../api-security-audit/SKILL.md"}}"#,
+        r#"{"jsonrpc":"2.0","id":7,"method":"resources/directory/read","params":{"uri":"skill://owasp-api"}}"#,
+        r#"{"jsonrpc":"2.0","id":8,"method":"resources/list"}"#,
+    ];
+    let responses = serve_requests(&requests);
+    assert_eq!(responses.len(), requests.len());
+
+    let capabilities = &responses[0]["result"]["capabilities"];
+    assert!(capabilities["resources"].is_object());
+    assert_eq!(
+        capabilities["extensions"]["io.modelcontextprotocol/skills"]["directoryRead"],
+        true
+    );
+
+    // skills/list: entries carry frontmatter and complete digest sets.
+    let skills = responses[1]["result"]["skills"].as_array().unwrap();
+    assert!(skills.len() >= 3);
+    let owasp = skills
+        .iter()
+        .find(|s| s["uri"] == "skill://owasp-api/SKILL.md")
+        .expect("owasp-api listed");
+    assert_eq!(owasp["frontmatter"]["name"], "owasp-api");
+    let listed = owasp["resources"].as_array().unwrap();
+
+    // The published digest must match the bytes on disk.
+    let bytes = std::fs::read(examples_root().join("shared/owasp-api/SKILL.md")).unwrap();
+    let expected = format!(
+        "sha256:{}",
+        Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    let entry = listed
+        .iter()
+        .find(|r| r["uri"] == "skill://owasp-api/SKILL.md")
+        .expect("SKILL.md listed in its own resources");
+    assert_eq!(entry["digest"], expected);
+    assert_eq!(entry["size"], bytes.len() as u64);
+
+    // skills/get agrees with the listing entry.
+    assert_eq!(responses[2]["result"]["skill"]["uri"], owasp["uri"]);
+
+    // Unknown skills and traversal attempts are invalid params, not crashes.
+    assert_eq!(responses[3]["error"]["code"], -32602);
+    assert_eq!(responses[5]["error"]["code"], -32602);
+
+    // resources/read serves the raw source file.
+    let content = &responses[4]["result"]["contents"][0];
+    assert_eq!(content["mimeType"], "text/markdown");
+    assert!(content["text"].as_str().unwrap().starts_with("---"));
+
+    // Directory read lists direct children only.
+    let children = responses[6]["result"]["resources"].as_array().unwrap();
+    assert!(children
+        .iter()
+        .any(|r| r["uri"] == "skill://owasp-api/SKILL.md"));
+
+    // resources/list covers the skill files.
+    let resources = responses[7]["result"]["resources"].as_array().unwrap();
+    assert!(resources
+        .iter()
+        .any(|r| r["uri"] == "skill://owasp-api/SKILL.md"));
 }

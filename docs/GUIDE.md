@@ -473,6 +473,13 @@ Speaks MCP over stdio with exactly two tools:
   token estimates, and trust.
 - `load_skill({name, params?, version?})` - compiles and returns the skill.
 
+It also implements the official SEP-2640 Skills Extension
+(`io.modelcontextprotocol/skills`) as a compatibility layer: `skills/list`,
+`skills/get`, `resources/read` and `resources/directory/read` expose each
+skill's source files verbatim under `skill://<path>/<file>` with per-file
+SHA-256 digests and sizes. Resource reads carry no params or session ctx, so
+parameterized output stays on the tools interface.
+
 Harness configuration is one entry:
 
 ```json
