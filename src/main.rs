@@ -82,6 +82,7 @@ COMMANDS
 COMMON OPTIONS
   --check              Compare instead of writing (build, lock)
   --frozen             Resolve only from the lockfile (build)
+  --bundle             Inline every import into a self-contained artifact (build, ci)
   --params key=value   Set a skill parameter (repeatable)
   --skill <name>       Restrict to one skill
   --ctx <file.json>    Host context payload
@@ -110,11 +111,12 @@ EXAMPLES
         }
         "build" => {
             "\
-skillbuild build [root] [--skill <name>] [--params key=value] [--check] [--frozen] [--ctx <file>]
+skillbuild build [root] [--skill <name>] [--params key=value] [--check] [--frozen] [--bundle] [--ctx <file>]
 
 Compile matching skills into <root>/dist/<name>/SKILL.md plus provenance.json.
 With --check, compare against committed artifacts and fail on drift.
 With --frozen, every import must resolve from the lockfile.
+With --bundle, every verified import is inlined into one self-contained skill.
 
 EXAMPLES
   skillbuild build .
@@ -148,7 +150,7 @@ Check lockfile digests and Ed25519 signatures of every pinned source."
         }
         "ci" => {
             "\
-skillbuild ci [root] [--skill <name>] [--params key=value] [--ctx <file>]
+skillbuild ci [root] [--skill <name>] [--params key=value] [--bundle] [--ctx <file>]
 
 Run the full pipeline: frozen lockfile resolution, verify, then build --check
 for committed artifacts. Never writes; upstream movement is only reported by
@@ -182,6 +184,7 @@ struct CommonArgs {
     params: Map<String, Value>,
     check: bool,
     frozen: bool,
+    bundle: bool,
     skill: Option<String>,
     ctx: Option<PathBuf>,
 }
@@ -192,6 +195,7 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
         params: Map::new(),
         check: false,
         frozen: false,
+        bundle: false,
         skill: None,
         ctx: None,
     };
@@ -200,6 +204,7 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
         match args[i].as_str() {
             "--check" => out.check = true,
             "--frozen" => out.frozen = true,
+            "--bundle" => out.bundle = true,
             "--params" => {
                 i += 1;
                 let kv = args
@@ -402,6 +407,7 @@ fn cmd_build(args: &[String]) -> Result<()> {
     let mut options = CompileOptions::new(common.root.clone());
     options.lockfile = load_lockfile(&common.root.join("skillbuild.lock.json"))?;
     options.frozen = common.frozen;
+    options.bundle = common.bundle;
     if common.frozen && options.lockfile.is_none() {
         return Err(SkillError::new(
             "E_LOCKFILE_INVALID",
@@ -627,6 +633,7 @@ fn cmd_ci(args: &[String]) -> Result<()> {
     // 3. Committed build artifacts must match a compile from the lockfile.
     let mut build_options = CompileOptions::new(common.root.clone());
     build_options.lockfile = Some(lockfile);
+    build_options.bundle = common.bundle;
     let host_ctx = match &common.ctx {
         Some(path) => serde_json::from_str(&fs::read_to_string(path)?)?,
         None => json!({ "ctxVersion": "1.0" }),

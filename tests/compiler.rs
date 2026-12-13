@@ -283,3 +283,41 @@ fn lazy_reference_names_child_and_carries_bound_params() {
         .contains("load_skill(name=\"child\", params={\"tone\":\"formal\"})"));
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn bundle_inlines_lazy_imports_but_never_unverified_ones() {
+    let ws = temp_dir("bundle");
+    v2_skill(&ws, "child", "", "Child content.\n");
+    v2_skill(
+        &ws,
+        "parent",
+        "imports:\n  kid:\n    ref: \"path:../child\"\n    mode: lazy\n",
+        "parent body\n",
+    );
+    lock_all(&ws);
+    let mut options = CompileOptions::new(ws.clone());
+    options.lockfile = lockfile::load(&ws.join("skillbuild.lock.json")).unwrap();
+
+    let plain = compile_skill(&ws.join("parent"), json!({}), &host_ctx(), &options).unwrap();
+    assert!(plain.markdown.contains("available-lazy-imports"));
+    assert!(!plain.markdown.contains("Child content."));
+
+    let mut bundled = options.clone();
+    bundled.bundle = true;
+    let out = compile_skill(&ws.join("parent"), json!({}), &host_ctx(), &bundled).unwrap();
+    assert!(
+        !out.markdown.contains("available-lazy-imports"),
+        "{}",
+        out.markdown
+    );
+    assert!(out.markdown.contains("Child content."));
+
+    // Unverified imports are never inlined, bundled or not.
+    let mut unverified = bundled.clone();
+    unverified.lockfile = None;
+    let out = compile_skill(&ws.join("parent"), json!({}), &host_ctx(), &unverified).unwrap();
+    assert!(out.markdown.contains("available-lazy-imports"));
+    assert!(!out.markdown.contains("Child content."));
+
+    let _ = fs::remove_dir_all(&ws);
+}

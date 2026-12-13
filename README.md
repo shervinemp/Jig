@@ -126,6 +126,7 @@ skillbuild lock   examples --check                          # fail if the lockfi
 skillbuild build  examples --skill owasp-api                 # compile one skill to examples/dist
 skillbuild build  examples --skill api-security-audit --params framework=fastapi
 skillbuild build  examples --skill api-security-audit --params framework=fastapi --check
+skillbuild build  examples --skill api-security-audit --bundle   # self-contained artifact
 skillbuild lint   examples
 skillbuild graph  examples                                  # which skills require which locked sources
 skillbuild verify examples                                  # signatures + directory digests

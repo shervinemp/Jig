@@ -328,6 +328,9 @@ imports:
   `load_skill(name="sarif-output", params={...})` if the task reaches that
   point. The entry names the child skill (not the parent-local alias) and
   carries the params the manifest bound, so the call reproduces the binding.
+  `build --bundle` (and `ci --bundle`) inlines every verified import instead,
+  producing one self-contained artifact; unverified imports are still
+  downgraded to lazy.
 - Git refs: `git:<host>/<repo>//<skill-path>@<ref>` where ref is a SemVer
   range (`^1.3.0`, `~1.3.0`, `1.3.0`), `branch:name`, or a commit SHA.
 - Max transitive depth 3 by default; cycles are errors.

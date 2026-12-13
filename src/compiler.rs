@@ -28,6 +28,9 @@ pub struct CompileOptions {
     /// Require every import to resolve from the lockfile; a missing entry is
     /// `E_LOCKFILE_OUTDATED` instead of a fresh resolution.
     pub frozen: bool,
+    /// Inline every import so the output is self-contained. Unverified imports
+    /// are still downgraded to lazy by the trust rules.
+    pub bundle: bool,
     pub strict_trust: bool,
     pub max_depth: usize,
     /// Override for the git remote base URL (tests use a local file:// remote).
@@ -40,6 +43,7 @@ impl CompileOptions {
             workspace_root,
             lockfile: None,
             frozen: false,
+            bundle: false,
             strict_trust: false,
             max_depth: 3,
             git_base: None,
@@ -756,7 +760,11 @@ fn compile_node(
         }
 
         let trust = trust_for_source(&source, options)?;
-        let mut mode = import.mode.clone();
+        let mut mode = if options.bundle {
+            "inline".to_string()
+        } else {
+            import.mode.clone()
+        };
         if mode == "inline" && trust != "verified" {
             if options.strict_trust {
                 return Err(SkillError::new(
