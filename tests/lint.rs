@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::Path;
 
-use skills_v2::compiler::CompileOptions;
-use skills_v2::lint;
+use jig::compiler::CompileOptions;
+use jig::lint;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("skills-v2-lint-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("jig-lint-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -25,8 +25,8 @@ fn root_with_import(ws: &Path, template: &str) {
         "---\nname: root\ndescription: t\n---\nfallback\n",
     );
     write(
-        &root.join("skill.v2.yaml"),
-        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: inline\n",
+        &root.join("jig.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: inline\n",
     );
     write(&root.join("SKILL.tmpl.md"), template);
     let child = ws.join("child");
@@ -71,8 +71,8 @@ fn ctx_unknown_fallthrough_is_reported() {
         "---\nname: s\ndescription: t\n---\nfallback\n",
     );
     write(
-        &dir.join("skill.v2.yaml"),
-        "name: s\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\n",
+        &dir.join("jig.yaml"),
+        "name: s\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\n",
     );
     write(
         &dir.join("SKILL.tmpl.md"),

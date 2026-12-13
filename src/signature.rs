@@ -1,6 +1,6 @@
 //! Ed25519 signatures for registry manifests (SPEC.md Section 10.5).
 //!
-//! A signature is detached: `skill.v2.sig` holds
+//! A signature is detached: `jig.sig` holds
 //! `{"keyId": "...", "signature": "<base64>"}`. The signed message is the
 //! canonical manifest text (UTF-8, NFC, LF, one trailing newline) followed by
 //! the compact canonical JSON of the lockfile entry.
@@ -17,8 +17,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::error::{Result, SkillError};
 
-pub const SIGNATURE_FILE: &str = "skill.v2.sig";
-pub const KEYS_FILE: &str = "skills.keys.json";
+pub const SIGNATURE_FILE: &str = "jig.sig";
+pub const KEYS_FILE: &str = "jig.keys.json";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SignatureFile {
@@ -86,7 +86,7 @@ pub fn load_signature(dir: &Path) -> Result<Option<SignatureFile>> {
     Ok(Some(parsed))
 }
 
-/// Key set from `skills.keys.json`: `{"keys": {"<keyId>": "<base64 public key>"}}`.
+/// Key set from `jig.keys.json`: `{"keys": {"<keyId>": "<base64 public key>"}}`.
 pub fn load_keys(root: &Path) -> Result<BTreeMap<String, String>> {
     let path = root.join(KEYS_FILE);
     if !path.is_file() {

@@ -4,12 +4,12 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use jig::compiler::{compile_skill, lock_workspace, CompileOptions};
+use jig::lockfile;
 use serde_json::json;
-use skills_v2::compiler::{compile_skill, lock_workspace, CompileOptions};
-use skills_v2::lockfile;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("skills-v2-git-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("jig-git-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -63,10 +63,10 @@ fn git_import_resolves_pins_and_inlines() {
     git(&repo, &["tag", "v1.0.0"]);
     write(
         &greet,
-        "---\nname: greet\ndescription: greeting v2\n---\nHello v2\n",
+        "---\nname: greet\ndescription: greeting Jig\n---\nHello Jig\n",
     );
     git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "v2"]);
+    git(&repo, &["commit", "-q", "-m", "Jig"]);
     git(&repo, &["tag", "v1.1.0"]);
 
     let skill = ws.join("root");
@@ -75,8 +75,8 @@ fn git_import_resolves_pins_and_inlines() {
         "---\nname: root\ndescription: t\n---\nfallback\n",
     );
     write(
-        &skill.join("skill.v2.yaml"),
-        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nimports:\n  greet:\n    ref: \"git:github.com/acme/skills//tools/greet@^1.0.0\"\n    mode: inline\n",
+        &skill.join("jig.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nimports:\n  greet:\n    ref: \"git:github.com/acme/skills//tools/greet@^1.0.0\"\n    mode: inline\n",
     );
     write(&skill.join("SKILL.tmpl.md"), "{% include \"greet\" %}\n");
 
@@ -89,7 +89,7 @@ fn git_import_resolves_pins_and_inlines() {
 
     // No lockfile yet: the import is unverified, so it must be downgraded.
     let downgraded =
-        compile_skill(&skill, json!({}), &json!({ "ctxVersion": "2.0" }), &options).unwrap();
+        compile_skill(&skill, json!({}), &json!({ "ctxVersion": "1.0" }), &options).unwrap();
     assert!(downgraded.markdown.contains("downgraded (unverified)"));
 
     // Lock, then compile again: verified and inlined at the max satisfying tag.
@@ -101,18 +101,18 @@ fn git_import_resolves_pins_and_inlines() {
         .unwrap_or_else(|| panic!("missing lock entry {key}: {lock:?}"));
     assert_eq!(entry.version.as_deref(), Some("1.1.0"));
     assert!(entry.commit.is_some());
-    lockfile::save(&ws.join("skills.lock.json"), &lock).unwrap();
+    lockfile::save(&ws.join("jig.lock.json"), &lock).unwrap();
 
     let mut locked_options = options.clone();
-    locked_options.lockfile = lockfile::load(&ws.join("skills.lock.json")).unwrap();
+    locked_options.lockfile = lockfile::load(&ws.join("jig.lock.json")).unwrap();
     let compiled = compile_skill(
         &skill,
         json!({}),
-        &json!({ "ctxVersion": "2.0" }),
+        &json!({ "ctxVersion": "1.0" }),
         &locked_options,
     )
     .unwrap();
-    assert!(compiled.markdown.contains("Hello v2"));
+    assert!(compiled.markdown.contains("Hello Jig"));
     assert!(compiled.markdown.contains("trust: verified"));
     let imports = compiled.provenance["imports"].as_array().unwrap();
     assert_eq!(imports[0]["source"], key);
@@ -120,7 +120,7 @@ fn git_import_resolves_pins_and_inlines() {
 
     // A tampered immutable source must fail hard, not silently downgrade.
     let checkout = ws
-        .join(".skills-cache")
+        .join(".jig-cache")
         .join("checkout")
         .join(entry.commit.as_deref().unwrap())
         .join("tools")
@@ -130,7 +130,7 @@ fn git_import_resolves_pins_and_inlines() {
     let tampered = compile_skill(
         &skill,
         json!({}),
-        &json!({ "ctxVersion": "2.0" }),
+        &json!({ "ctxVersion": "1.0" }),
         &locked_options,
     )
     .unwrap_err();

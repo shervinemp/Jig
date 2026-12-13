@@ -3,18 +3,15 @@
 use std::fs;
 use std::path::Path;
 
+use jig::compiler::CompileOptions;
+use jig::wrap::{wrap_import, WrapOptions};
 use serde_json::{json, Map};
-use skills_v2::compiler::CompileOptions;
-use skills_v2::wrap::{wrap_import, WrapOptions};
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     use std::sync::atomic::{AtomicU32, Ordering};
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "skills-v2-wrap-{}-{tag}-{unique}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("jig-wrap-{}-{tag}-{unique}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -34,9 +31,9 @@ fn workspace(tag: &str, parent_params: &str) -> std::path::PathBuf {
         "---\nname: parent\ndescription: t\n---\nfallback\n",
     );
     write(
-        &parent.join("skill.v2.yaml"),
+        &parent.join("jig.yaml"),
         &format!(
-            "name: parent\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nparams:\n{parent_params}imports:\n  base:\n    ref: \"path:../base\"\n    mode: inline\n"
+            "name: parent\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nparams:\n{parent_params}imports:\n  base:\n    ref: \"path:../base\"\n    mode: inline\n"
         ),
     );
     let base = ws.join("base");
@@ -45,8 +42,8 @@ fn workspace(tag: &str, parent_params: &str) -> std::path::PathBuf {
         "---\nname: base\ndescription: t\n---\nfallback\n",
     );
     write(
-        &base.join("skill.v2.yaml"),
-        "name: base\ndescription: t\nversion: \"1.0.0\"\nformat: \"2.1\"\nparams:\n  type: object\n  required: [focus]\n  properties:\n    strictness:\n      type: string\n      enum: [low, high]\n      default: low\n    focus:\n      type: string\n",
+        &base.join("jig.yaml"),
+        "name: base\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nparams:\n  type: object\n  required: [focus]\n  properties:\n    strictness:\n      type: string\n      enum: [low, high]\n      default: low\n    focus:\n      type: string\n",
     );
     ws
 }

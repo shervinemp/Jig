@@ -97,7 +97,7 @@ fn collect(dir: &Path, root: &Path, ignores: &[String], out: &mut Vec<Entry>) ->
 }
 
 fn load_ignores(root: &Path) -> Vec<String> {
-    match fs::read_to_string(root.join(".skillsignore")) {
+    match fs::read_to_string(root.join(".jigignore")) {
         Ok(text) => text
             .lines()
             .map(str::trim)

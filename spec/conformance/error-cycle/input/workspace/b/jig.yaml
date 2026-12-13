@@ -1,7 +1,7 @@
 name: b
 description: conformance cycle b
 version: "1.0.0"
-format: "2.1"
+format: "1.0"
 imports:
   a:
     ref: "path:../a"

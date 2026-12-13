@@ -1,8 +1,8 @@
 [package]
-name = "skills-v2"
+name = "jig"
 version = "0.1.0"
 edition = "2021"
-description = "Reference compiler for the Skills v2 format (draft)"
+description = "Reference compiler for the Jig format (draft)"
 license = "Apache-2.0"
 
 [dependencies]
@@ -16,7 +16,7 @@ ed25519-dalek = "2"
 serde_yaml_ng = "0.10.0"
 
 [[bin]]
-name = "skills"
+name = "jig"
 path = "src/main.rs"
 
 [dev-dependencies]

@@ -1,4 +1,4 @@
-//! `skills.lock.json` (lockfileVersion 2) load/save.
+//! `jig.lock.json` (lockfileVersion 2) load/save.
 
 use std::collections::BTreeMap;
 use std::fs;

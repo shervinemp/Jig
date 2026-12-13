@@ -1,4 +1,4 @@
-//! Loading SKILL.md (+ optional skill.v2.yaml) into a `Skill`.
+//! Loading SKILL.md (+ optional jig.yaml) into a `Skill`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -168,7 +168,7 @@ pub fn load_skill(dir: &Path) -> Result<Skill> {
         })
         .unwrap_or_default();
 
-    let v2_path = dir.join("skill.v2.yaml");
+    let v2_path = dir.join("jig.yaml");
     if v2_path.is_file() {
         let manifest = yaml_json(&fs::read_to_string(&v2_path)?)?;
         let name = required_str(&manifest, "name")?;

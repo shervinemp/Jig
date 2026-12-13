@@ -1,9 +1,9 @@
-# Skills v2 sidecar manifest - see SPEC.md
+# Jig sidecar manifest - see SPEC.md
 name: api-security-audit
 description: Audits REST API endpoints for auth, injection, and validation flaws. Use when reviewing backend routes or preparing a security review.
 version: "1.2.0"
-format: "2.1"
-ctx: "2"
+format: "1.0"
+ctx: "1"
 
 params:
   type: object

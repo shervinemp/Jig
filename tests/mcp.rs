@@ -1,4 +1,4 @@
-//! End-to-end test of the MCP stdio server (`skills serve`).
+//! End-to-end test of the MCP stdio server (`jig serve`).
 
 use std::io::Write;
 use std::path::Path;
@@ -17,7 +17,7 @@ fn examples_root() -> String {
 
 #[test]
 fn mcp_stdio_roundtrip() {
-    let exe = env!("CARGO_BIN_EXE_skills");
+    let exe = env!("CARGO_BIN_EXE_jig");
     let mut child = Command::new(exe)
         .arg("serve")
         .arg(examples_root())
@@ -28,7 +28,7 @@ fn mcp_stdio_roundtrip() {
         .unwrap();
 
     let requests = [
-        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","_meta":{"skills.v2/session-ctx":{"ctxVersion":"2.0","model":{"reasoning_tier":"standard"}}}}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","_meta":{"jig/session-ctx":{"ctxVersion":"2.0","model":{"reasoning_tier":"standard"}}}}}"#,
         r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
         r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_skills","arguments":{"query":"owasp"}}}"#,
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"owasp-api","params":{"strictness":"high"}}}}"#,
@@ -49,7 +49,7 @@ fn mcp_stdio_roundtrip() {
     assert_eq!(lines.len(), 5, "notifications get no response: {text}");
 
     let init: Value = serde_json::from_str(lines[0]).unwrap();
-    assert_eq!(init["result"]["serverInfo"]["name"], "skills-v2");
+    assert_eq!(init["result"]["serverInfo"]["name"], "jig");
     assert!(init["result"]["capabilities"]["tools"].is_object());
 
     let search: Value = serde_json::from_str(lines[1]).unwrap();

@@ -4,11 +4,11 @@ use std::fs;
 
 use base64::Engine;
 use ed25519_dalek::SigningKey;
+use jig::signature;
 use serde_json::json;
-use skills_v2::signature;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("skills-v2-sig-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("jig-sig-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -16,7 +16,7 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 
 #[test]
 fn signature_roundtrip_and_tamper_rejection() {
-    let manifest = "name: demo\ndescription: demo skill\nversion: \"1.0.0\"\nformat: \"2.1\"\n";
+    let manifest = "name: demo\ndescription: demo skill\nversion: \"1.0.0\"\nformat: \"1.0\"\n";
     let entry = json!({ "integrity": "sha256-abc", "version": "1.0.0" });
     let key = SigningKey::from_bytes(&[7u8; 32]);
     let public = base64::engine::general_purpose::STANDARD.encode(key.verifying_key().to_bytes());

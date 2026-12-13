@@ -8,17 +8,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 fn temp_dir(tag: &str) -> PathBuf {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "skills-v2-cli-{}-{tag}-{unique}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("jig-cli-{}-{tag}-{unique}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
 fn skills(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_skills"))
+    Command::new(env!("CARGO_BIN_EXE_jig"))
         .args(args)
         .output()
         .unwrap()
@@ -34,7 +31,7 @@ fn help_and_version_exit_zero() {
 
     let out = skills(&["build", "--help"]);
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("skills build"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("jig build"));
 
     let out = skills(&["--version"]);
     assert!(out.status.success());
@@ -54,7 +51,7 @@ fn init_scaffolds_a_buildable_skill() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(target.join("SKILL.md").is_file());
-    assert!(target.join("skill.v2.yaml").is_file());
+    assert!(target.join("jig.yaml").is_file());
 
     let out = skills(&["build", path]);
     assert!(

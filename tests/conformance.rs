@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use jig::compiler::{compile_skill, CompileOptions};
+use jig::lockfile;
 use serde_json::{json, Value};
-use skills_v2::compiler::{compile_skill, CompileOptions};
-use skills_v2::lockfile;
 
 fn fixture_dirs(base: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(base)
@@ -37,12 +37,12 @@ fn run_case(dir: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let ctx: Value = match fs::read_to_string(dir.join("ctx.json")) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string())?,
-        Err(_) => json!({ "ctxVersion": "2.0" }),
+        Err(_) => json!({ "ctxVersion": "1.0" }),
     };
 
     let mut options = CompileOptions::new(workspace.clone());
     options.lockfile =
-        lockfile::load(&workspace.join("skills.lock.json")).map_err(|e| e.to_string())?;
+        lockfile::load(&workspace.join("jig.lock.json")).map_err(|e| e.to_string())?;
 
     let result = compile_skill(&workspace.join(skill_name), params.clone(), &ctx, &options);
     match case["expect"].as_str().unwrap_or("ok") {

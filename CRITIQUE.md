@@ -1,7 +1,7 @@
 # Audit: "Designing Skills v2" (draft 2.0-rc1)
 
 Source: `Designing Skills v2.pdf` (15-page design conversation + draft spec).
-Scope: design review of the proposed Skills v2 format, `ctx` contract, import/lockfile
+Scope: design review of the proposed Jig format, `ctx` contract, import/lockfile
 model, Meta-MCP runtime, and the 2.0-rc1 draft specification.
 
 ## Verdict
@@ -36,7 +36,7 @@ invalidate every skill. *Fix:* split into `skillFormatVersion`, `ctxVersion`, an
 separate MCP-level capability name.
 
 **F2 (MAJOR) - No compatibility matrix or deprecation policy.** What must a 2.0
-compiler do when handed a 2.1 ctx payload? Are unknown ctx fields ignored or a compile
+compiler do when handed a newer ctx payload? Are unknown ctx fields ignored or a compile
 error? Is there an N-1 support rule? Without this, "protocol-versioned ctx" buys forward
 compatibility in name only. *Fix:* unknown ctx fields ignored; unknown manifest fields
 are errors under a strict flag; host must support the skill's major and any minor
@@ -47,21 +47,21 @@ disagreement.** Define which wins or make disagreement a validation error.
 
 ## 2. Source of truth & v1 compatibility
 
-**F4 (MAJOR) - Triple source of truth.** `SKILL.md`, `skill.v2.yaml`, and
+**F4 (MAJOR) - Triple source of truth.** `SKILL.md`, `jig.yaml`, and
 `SKILL.tmpl.md` overlap, and nothing enforces that the "v1 fallback (generated via
-skills build or hand-authored)" actually matches the compiled output. Hand-authored
-fallbacks drift within a week. *Fix:* `skills build --check` in CI comparing a recorded
+jig build or hand-authored)" actually matches the compiled output. Hand-authored
+fallbacks drift within a week. *Fix:* `jig build --check` in CI comparing a recorded
 digest of the compiled artifact against the committed `SKILL.md`, plus an artifact
 digest in the lockfile.
 
-**F5 (MAJOR) - The manifest can't stand alone.** `skill.v2.yaml` has no `name` or
+**F5 (MAJOR) - The manifest can't stand alone.** `jig.yaml` has no `name` or
 `description`, so the embedder/search corpus indexes only the v1 frontmatter and cannot
-see the v2 surface (params, import summaries). *Fix:* make the sidecar self-describing
+see the Jig surface (params, import summaries). *Fix:* make the sidecar self-describing
 and define which description wins for discovery.
 
-**F6 (MINOR) - Loader rules have a hole.** `SKILL.tmpl.md` present but `skill.v2.yaml`
+**F6 (MINOR) - Loader rules have a hole.** `SKILL.tmpl.md` present but `jig.yaml`
 absent is undefined. Also "strict superset" is *format*-compatible, not
-*behavior*-compatible: v1 tooling silently ignores v2 semantics. State this explicitly
+*behavior*-compatible: v1 tooling silently ignores Jig semantics. State this explicitly
 so nobody expects v1 hosts to honor `params`.
 
 ## 3. Params & template semantics
@@ -112,7 +112,7 @@ should be available for provenance even though branching on it is banned.
 
 **F14 (MINOR) - `context_tier` boundaries should state inclusive/exclusive** (is exactly
 256k medium or large?), and missing-ctx-field behavior should be defined: compile error,
-or the v2.0 default dictionary?
+or the Jig.0 default dictionary?
 
 ## 5. Imports & lockfile
 

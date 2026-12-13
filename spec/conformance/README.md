@@ -6,9 +6,9 @@ expected result. A fixture is a directory:
 ```
 conformance/<case-id>/
   case.yaml            # invocation + expectation
-  ctx.json             # optional static ctx payload (default {"ctxVersion": "2.0"})
+  ctx.json             # optional static ctx payload (default {"ctxVersion": "1.0"})
   input/
-    workspace/         # repo-like tree: skill dirs, optional skills.lock.json
+    workspace/         # repo-like tree: skill dirs, optional jig.lock.json
   expected/
     output.md          # expect: ok    - exact bytes (UTF-8, LF, one trailing newline)
     error.json         # expect: error - {"code": "...", "path": "..."} (path optional)

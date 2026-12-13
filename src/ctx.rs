@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 pub fn default_ctx() -> Value {
     json!({
-        "ctxVersion": "2.0",
+        "ctxVersion": "1.0",
         "model": {
             "reasoning_tier": "unknown",
             "context_tier": "unknown",
@@ -115,11 +115,11 @@ mod tests {
 
     #[test]
     fn fills_defaults_and_ignores_unknown() {
-        let host = json!({"ctxVersion": "2.1", "model": {"reasoning_tier": "high"}, "future": 1});
+        let host = json!({"ctxVersion": "1.1", "model": {"reasoning_tier": "high"}, "future": 1});
         let resolved = resolve_ctx(&host);
         assert_eq!(resolved.ctx["model"]["reasoning_tier"], "high");
         assert_eq!(resolved.ctx["model"]["context_tier"], "unknown");
-        assert_eq!(resolved.ctx["ctxVersion"], "2.1");
+        assert_eq!(resolved.ctx["ctxVersion"], "1.1");
         assert!(resolved
             .defaulted
             .contains(&"model.context_tier".to_string()));
@@ -130,6 +130,6 @@ mod tests {
     fn empty_host_gets_full_defaults() {
         let resolved = resolve_ctx(&json!({}));
         assert_eq!(resolved.ctx["workspace"]["has_git"], false);
-        assert_eq!(resolved.ctx["ctxVersion"], "2.0");
+        assert_eq!(resolved.ctx["ctxVersion"], "1.0");
     }
 }

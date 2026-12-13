@@ -1,5 +1,5 @@
 /target
 /dist
 /examples/dist
-/.skills-cache
+/.jig-cache
 *.tmp

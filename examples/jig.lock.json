@@ -3,7 +3,7 @@
   "sources": {
     "path:shared/owasp-api": {
       "version": "1.3.4",
-      "integrity": "sha256-GtcVkw7JvVzegGQeNZEQvasxm1SEDnVuo50POfjTfZE="
+      "integrity": "sha256-H0ScsqqLwKkXwUVduQUB+GR3bJ9Vgr+qudjLUGXu9b8="
     },
     "path:shared/sarif-output": {
       "version": "0.0.0",

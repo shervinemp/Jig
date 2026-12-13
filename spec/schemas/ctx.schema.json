@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://skills.example/schemas/ctx.v2.schema.json",
-  "title": "Skills v2 static ctx payload",
+  "$id": "https://skills.example/schemas/ctx.schema.json",
+  "title": "Jig static ctx payload",
   "description": "Static host context (SPEC.md Section 6). Unknown fields are ignored for forward compatibility; dynamic session data MUST NOT appear here.",
   "$comment": "context_tier boundaries: small < 64k tokens; medium 64k-256k inclusive; large > 256k.",
   "type": "object",
@@ -38,14 +38,14 @@
         "trust": {
           "enum": ["sandbox", "local", "ci", "unknown"],
           "default": "unknown",
-          "description": "ctx 2.1 addition: execution trust level of the host."
+          "description": "ctx addition: execution trust level of the host."
         }
       }
     },
     "locale": {
       "type": "string",
       "default": "unknown",
-      "description": "ctx 2.1 addition; BCP 47 tag when known."
+      "description": "ctx addition; BCP 47 tag when known."
     },
     "capabilities": {
       "type": "object",

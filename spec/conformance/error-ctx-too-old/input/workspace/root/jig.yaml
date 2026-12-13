@@ -1,5 +1,5 @@
 name: root
 description: conformance root
 version: "1.0.0"
-format: "2.1"
+format: "1.0"
 ctx: "3"

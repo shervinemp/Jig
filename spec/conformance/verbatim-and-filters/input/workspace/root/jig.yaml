@@ -1,16 +1,12 @@
 name: root
-description: conformance root
+description: conformance template root
 version: "1.0.0"
-format: "2.1"
+format: "1.0"
 params:
   type: object
   additionalProperties: false
   properties:
-    tier:
-      type: string
-      enum: [fast, standard, high, unknown]
-      default: unknown
-    tags:
+    items:
       type: array
       items:
         type: string
