@@ -16,7 +16,8 @@ integrity, or a server.
   tests), with per-import provenance.
 - **Verifiable** - canonical directory digests, Ed25519 signatures, explicit
   trust rules.
-- **Servable** - a built-in MCP server (`search_skills` / `load_skill`).
+- **Servable** - a built-in MCP server (`search_skills` / `load_skill`) that also
+  speaks the official SEP-2640 Skills Extension.
 - **Small** - one Rust binary, 8 runtime dependencies, no runtime.
 
 > **Naming note:** "Skillbuild" names an independent, draft superset profile of the
@@ -139,8 +140,9 @@ Implemented: manifest loading, params defaults/validation, ctx defaults and
 negotiation, `path:` imports (inline/lazy, DAG cycle and depth checks, trust
 verification against the lockfile, inline downgrade for unverified imports with
 quarantine placeholders, tool-permission monotonicity), the restricted template engine,
-canonical output, provenance, the canonical directory digest, and a 2-tool MCP stdio
-server (`serve`).
+canonical output, provenance, the canonical directory digest, and an MCP stdio
+server (`serve`) implementing both the SEP-2640 Skills Extension and the 2-tool
+fallback.
 
 Ecosystem compatibility is test-enforced, not just claimed: the template subset is
 differentially tested against Jinja2 (`minijinja`) with every divergence pinned, params
