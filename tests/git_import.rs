@@ -5,11 +5,11 @@ use std::path::Path;
 use std::process::Command;
 
 use serde_json::json;
-use skillmake::compiler::{compile_skill, lock_workspace, CompileOptions};
-use skillmake::lockfile;
+use skillbuild::compiler::{compile_skill, lock_workspace, CompileOptions};
+use skillbuild::lockfile;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("skillmake-git-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skillbuild-git-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -63,10 +63,10 @@ fn git_import_resolves_pins_and_inlines() {
     git(&repo, &["tag", "v1.0.0"]);
     write(
         &greet,
-        "---\nname: greet\ndescription: greeting Skillmake\n---\nHello Skillmake\n",
+        "---\nname: greet\ndescription: greeting Skillbuild\n---\nHello Skillbuild\n",
     );
     git(&repo, &["add", "-A"]);
-    git(&repo, &["commit", "-q", "-m", "Skillmake"]);
+    git(&repo, &["commit", "-q", "-m", "Skillbuild"]);
     git(&repo, &["tag", "v1.1.0"]);
 
     let skill = ws.join("root");
@@ -75,7 +75,7 @@ fn git_import_resolves_pins_and_inlines() {
         "---\nname: root\ndescription: t\n---\nfallback\n",
     );
     write(
-        &skill.join("skillmake.yaml"),
+        &skill.join("skillbuild.yaml"),
         "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nimports:\n  greet:\n    ref: \"git:github.com/acme/skills//tools/greet@^1.0.0\"\n    mode: inline\n",
     );
     write(&skill.join("SKILL.tmpl.md"), "{% include \"greet\" %}\n");
@@ -101,10 +101,10 @@ fn git_import_resolves_pins_and_inlines() {
         .unwrap_or_else(|| panic!("missing lock entry {key}: {lock:?}"));
     assert_eq!(entry.version.as_deref(), Some("1.1.0"));
     assert!(entry.commit.is_some());
-    lockfile::save(&ws.join("skillmake.lock.json"), &lock).unwrap();
+    lockfile::save(&ws.join("skillbuild.lock.json"), &lock).unwrap();
 
     let mut locked_options = options.clone();
-    locked_options.lockfile = lockfile::load(&ws.join("skillmake.lock.json")).unwrap();
+    locked_options.lockfile = lockfile::load(&ws.join("skillbuild.lock.json")).unwrap();
     let compiled = compile_skill(
         &skill,
         json!({}),
@@ -112,7 +112,7 @@ fn git_import_resolves_pins_and_inlines() {
         &locked_options,
     )
     .unwrap();
-    assert!(compiled.markdown.contains("Hello Skillmake"));
+    assert!(compiled.markdown.contains("Hello Skillbuild"));
     assert!(compiled.markdown.contains("trust: verified"));
     let imports = compiled.provenance["imports"].as_array().unwrap();
     assert_eq!(imports[0]["source"], key);
@@ -120,7 +120,7 @@ fn git_import_resolves_pins_and_inlines() {
 
     // A tampered immutable source must fail hard, not silently downgrade.
     let checkout = ws
-        .join(".skillmake-cache")
+        .join(".skillbuild-cache")
         .join("checkout")
         .join(entry.commit.as_deref().unwrap())
         .join("tools")

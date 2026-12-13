@@ -1,4 +1,4 @@
-//! `skillmake.lock.json` (lockfileVersion 2) load/save.
+//! `skillbuild.lock.json` (lockfileVersion 2) load/save.
 
 use std::collections::BTreeMap;
 use std::fs;

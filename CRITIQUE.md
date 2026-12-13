@@ -1,7 +1,7 @@
 # Audit: "Designing Skills v2" (draft 2.0-rc1)
 
 Source: `Designing Skills v2.pdf` (15-page design conversation + draft spec).
-Scope: design review of the proposed Skillmake format, `ctx` contract, import/lockfile
+Scope: design review of the proposed Skillbuild format, `ctx` contract, import/lockfile
 model, Meta-MCP runtime, and the 2.0-rc1 draft specification.
 
 ## Verdict
@@ -47,21 +47,21 @@ disagreement.** Define which wins or make disagreement a validation error.
 
 ## 2. Source of truth & v1 compatibility
 
-**F4 (MAJOR) - Triple source of truth.** `SKILL.md`, `skillmake.yaml`, and
+**F4 (MAJOR) - Triple source of truth.** `SKILL.md`, `skillbuild.yaml`, and
 `SKILL.tmpl.md` overlap, and nothing enforces that the "v1 fallback (generated via
-skillmake build or hand-authored)" actually matches the compiled output. Hand-authored
-fallbacks drift within a week. *Fix:* `skillmake build --check` in CI comparing a recorded
+skillbuild build or hand-authored)" actually matches the compiled output. Hand-authored
+fallbacks drift within a week. *Fix:* `skillbuild build --check` in CI comparing a recorded
 digest of the compiled artifact against the committed `SKILL.md`, plus an artifact
 digest in the lockfile.
 
-**F5 (MAJOR) - The manifest can't stand alone.** `skillmake.yaml` has no `name` or
+**F5 (MAJOR) - The manifest can't stand alone.** `skillbuild.yaml` has no `name` or
 `description`, so the embedder/search corpus indexes only the v1 frontmatter and cannot
-see the Skillmake surface (params, import summaries). *Fix:* make the sidecar self-describing
+see the Skillbuild surface (params, import summaries). *Fix:* make the sidecar self-describing
 and define which description wins for discovery.
 
-**F6 (MINOR) - Loader rules have a hole.** `SKILL.tmpl.md` present but `skillmake.yaml`
+**F6 (MINOR) - Loader rules have a hole.** `SKILL.tmpl.md` present but `skillbuild.yaml`
 absent is undefined. Also "strict superset" is *format*-compatible, not
-*behavior*-compatible: v1 tooling silently ignores Skillmake semantics. State this explicitly
+*behavior*-compatible: v1 tooling silently ignores Skillbuild semantics. State this explicitly
 so nobody expects v1 hosts to honor `params`.
 
 ## 3. Params & template semantics
@@ -112,7 +112,7 @@ should be available for provenance even though branching on it is banned.
 
 **F14 (MINOR) - `context_tier` boundaries should state inclusive/exclusive** (is exactly
 256k medium or large?), and missing-ctx-field behavior should be defined: compile error,
-or the Skillmake.0 default dictionary?
+or the Skillbuild.0 default dictionary?
 
 ## 5. Imports & lockfile
 

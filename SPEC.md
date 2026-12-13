@@ -1,16 +1,16 @@
-# Skillmake Specification
+# Skillbuild Specification
 
 Version 1.0 (draft). Supersedes 2.0-rc1. Normative keywords follow RFC 2119
 (MUST, MUST NOT, SHOULD, MAY).
 
 ## 1. Scope & Conformance
 
-Terminology: "v1" means the published agentskills.io format; "Skillmake" means this
+Terminology: "v1" means the published agentskills.io format; "Skillbuild" means this
 independent draft profile, which is not an official version of that standard.
 
 This specification defines:
 
-- the **skill source format**: `SKILL.md` plus optional `skillmake.yaml` and
+- the **skill source format**: `SKILL.md` plus optional `skillbuild.yaml` and
   `SKILL.tmpl.md` in one directory;
 - the **static ctx contract** (`ctx`) that templates may read;
 - **import, resolution, and lockfile** semantics;
@@ -24,7 +24,7 @@ A **conforming compiler** MUST:
 3. pass the shared conformance fixtures (Section 8.6).
 
 A **conforming skill** is a directory containing a v1-valid `SKILL.md` and,
-optionally, the Skillmake files. A skill directory without `skillmake.yaml` is a v1 skill
+optionally, the Skillbuild files. A skill directory without `skillbuild.yaml` is a v1 skill
 (format `1.0`) and MUST keep working unchanged.
 
 ## 2. Versioning
@@ -33,9 +33,9 @@ Three artifacts are versioned independently:
 
 | Artifact | Field | Declared in | Changes when |
 |---|---|---|---|
-| Skill format (manifest + template grammar) | `format` | `skillmake.yaml` | frontmatter fields, template syntax, import grammar |
+| Skill format (manifest + template grammar) | `format` | `skillbuild.yaml` | frontmatter fields, template syntax, import grammar |
 | Context contract | `ctx` (skill) / `ctxVersion` (host payload) | manifest, ctx payload | fields added or removed from the ctx dictionary |
-| Wire protocol | MCP capability `skillmake` | MCP `initialize` | transport or tool surface changes |
+| Wire protocol | MCP capability `skillbuild` | MCP `initialize` | transport or tool surface changes |
 
 All three use SemVer 2.0.0.
 
@@ -60,14 +60,14 @@ on deprecated constructs.
 The agentskills.io v1 layout is unchanged: `SKILL.md` (required) with YAML
 frontmatter keys `name`, `description`, `license`, `compatibility`, `metadata`,
 `allowed-tools`, plus optional `scripts/`, `references/`, and `assets/` directories.
-Strict v1 validators reject unknown top-level frontmatter keys, so Skillmake data lives in
+Strict v1 validators reject unknown top-level frontmatter keys, so Skillbuild data lives in
 the sidecar, never in `SKILL.md` frontmatter.
 
 ```
 api-security-audit/
 ├── SKILL.md           # Required. v1-valid fallback (or AOT-compiled default output)
-├── skillmake.yaml      # Optional. Enables Skillmake params, ctx, imports
-├── SKILL.tmpl.md      # Optional. Skillmake template source (defaults to SKILL.md body)
+├── skillbuild.yaml      # Optional. Enables Skillbuild params, ctx, imports
+├── SKILL.tmpl.md      # Optional. Skillbuild template source (defaults to SKILL.md body)
 ├── scripts/           # Standard v1 executable scripts
 ├── references/        # Standard v1 reference docs
 └── assets/            # Standard v1 static assets
@@ -75,21 +75,21 @@ api-security-audit/
 
 **Loader resolution:**
 
-1. No `skillmake.yaml`: load as format `1.0`. The `SKILL.md` body is literal text
+1. No `skillbuild.yaml`: load as format `1.0`. The `SKILL.md` body is literal text
    with zero template evaluation; a `SKILL.tmpl.md` without a manifest is ignored.
-2. `skillmake.yaml` + `SKILL.tmpl.md`: compile the template. `SKILL.md` is the v1
+2. `skillbuild.yaml` + `SKILL.tmpl.md`: compile the template. `SKILL.md` is the v1
    fallback and is a **build artifact** (Section 11), not a second source of truth.
-3. `skillmake.yaml`, no `SKILL.tmpl.md`: compile the `SKILL.md` body as the template.
+3. `skillbuild.yaml`, no `SKILL.tmpl.md`: compile the `SKILL.md` body as the template.
 
 The sidecar is self-describing (`name`, `description`), so discovery tooling can index
-Skillmake skills without parsing v1 frontmatter.
+Skillbuild skills without parsing v1 frontmatter.
 
 This is a **format-compatible** superset, not a behavior-compatible one: v1 tools
-accept Skillmake directories but ignore the sidecar.
+accept Skillbuild directories but ignore the sidecar.
 
-## 4. Manifest (`skillmake.yaml`)
+## 4. Manifest (`skillbuild.yaml`)
 
-Machine-readable schema: `spec/schemas/skillmake.schema.json`.
+Machine-readable schema: `spec/schemas/skillbuild.schema.json`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -454,7 +454,7 @@ Single version per source (npm-style), not multi-version:
 5. **Tool monotonicity**: an imported skill MUST NOT expand the root skill's
    `allowed-tools` (`E_TOOL_ESCALATION`).
 
-### 9.5 Lockfile (`skillmake.lock.json`)
+### 9.5 Lockfile (`skillbuild.lock.json`)
 
 Keyed by canonical source identity, not by range string:
 
@@ -478,9 +478,9 @@ declaring skill), so two skills importing one directory share an entry.
 | Command | Behavior |
 |---|---|
 | `skills install` | Resolve, update the lockfile, fetch into the local store (atomic write). |
-| `skillmake ci` / `--frozen` | Never writes. `E_LOCKFILE_OUTDATED` if a manifest range is unsatisfied or a source is missing. |
+| `skillbuild ci` / `--frozen` | Never writes. `E_LOCKFILE_OUTDATED` if a manifest range is unsatisfied or a source is missing. |
 | `skills update [alias]` | Re-resolve ignoring the pin, max-satisfying, rewrite entries. |
-| `skillmake verify` | Check signatures and directory digests. |
+| `skillbuild verify` | Check signatures and directory digests. |
 
 The lockfile is generated: on merge conflicts, delete it and re-run install.
 
@@ -497,7 +497,7 @@ record(f)  = hex( SHA256( path || 0x00 || decimal(size) || 0x00 || hex( SHA256(c
 2. Symlinks are recorded as link records (`path || 0x00 || "L" || target`) and never
    followed; escaping targets are `E_PATH_ESCAPE`. FIFOs, devices, and sockets are
    `E_UNSUPPORTED_FILE`.
-3. Exclude `.git/**` and paths matched by a root `.skillmakeignore` (gitignore syntax;
+3. Exclude `.git/**` and paths matched by a root `.skillbuildignore` (gitignore syntax;
    the reference implementation supports `*` and `?` only).
 4. Permission bits are not part of the digest; content is the security boundary.
 5. Paths colliding case-insensitively are `E_FILENAME_COLLISION`.
@@ -537,23 +537,23 @@ Resolve the workspace root from MCP roots or cwd, canonicalize it, resolve the t
 ### 10.5 Signatures
 
 Registry manifests MAY carry a detached Ed25519 signature over the canonical
-`skillmake.yaml` bytes plus the lockfile entry; `skillmake verify` checks it against a
+`skillbuild.yaml` bytes plus the lockfile entry; `skillbuild verify` checks it against a
 configured key set. Workspace skills need no signature.
 
 The signed message is the canonical manifest text (UTF-8, NFC, LF, exactly one
 trailing newline) followed by the compact canonical JSON of the lockfile entry.
-Signature and key files: `skillmake.sig` (`{"keyId": "...", "signature": "<base64>"}`)
-and `skillmake.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
+Signature and key files: `skillbuild.sig` (`{"keyId": "...", "signature": "<base64>"}`)
+and `skillbuild.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
 
 ## 11. Build Workflow
 
 | Command | Behavior |
 |---|---|
-| `skillmake build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
-| `skillmake build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
-| `skillmake wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. |
-| `skillmake ci` | One-command pipeline: `lock --check` -> `verify` -> `build --check` for committed artifacts. |
-| `skillmake lint` | Section 12. |
+| `skillbuild build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
+| `skillbuild build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
+| `skillbuild wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. |
+| `skillbuild ci` | One-command pipeline: `lock --check` -> `verify` -> `build --check` for committed artifacts. |
+| `skillbuild lint` | Section 12. |
 
 Recommended CI pipeline: `lock --check` → `verify` → `build --check` → conformance suite.
 
@@ -596,7 +596,7 @@ Failure is a structured envelope so the model can repair in one turn:
 
 ### 13.3 Session ctx
 
-Capability name: `skillmake/session-ctx`, carried in MCP `_meta`. It is
+Capability name: `skillbuild/session-ctx`, carried in MCP `_meta`. It is
 session-scoped: hosts SHOULD send it once (on `initialize`) and MAY resend it to
 replace the session value; servers MUST cache the latest value and MUST NOT require it
 on every call. Models MUST NOT be asked to author it - it is host-injected metadata,
@@ -671,7 +671,7 @@ release and is renumbered 1.0. From the last draft:
 
 - `protocol: "2.0"` is read as `format: "2.0"` + `ctx: "2.0"`. Mixing `protocol` with
   the new fields is `E_VERSION_CONFLICT`.
-- Lockfile v1 (keyed by range string) is migrated to the Skillmake lockfile (keyed by
+- Lockfile v1 (keyed by range string) is migrated to the Skillbuild lockfile (keyed by
   source identity); `path:` entries are re-keyed to workspace-relative paths.
 - `imports.<alias>.ref` keeps its string form; the grammar's `//` separator is
   mandatory for `git:` references.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skills.example/schemas/ctx.schema.json",
-  "title": "Skillmake static ctx payload",
+  "title": "Skillbuild static ctx payload",
   "description": "Static host context (SPEC.md Section 6). Unknown fields are ignored for forward compatibility; dynamic session data MUST NOT appear here.",
   "$comment": "context_tier boundaries: small < 64k tokens; medium 64k-256k inclusive; large > 256k.",
   "type": "object",

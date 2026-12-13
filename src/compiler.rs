@@ -188,7 +188,7 @@ fn run_git_text(dir: Option<&Path>, args: &[&str]) -> Result<String> {
 }
 
 fn repo_cache_dir(root: &Path, git: &GitRef) -> PathBuf {
-    let mut path = root.join(".skillmake-cache").join("git").join(&git.host);
+    let mut path = root.join(".skillbuild-cache").join("git").join(&git.host);
     for segment in git.repo.split('/') {
         path = path.join(segment);
     }
@@ -311,7 +311,7 @@ fn resolve_git_ref(cache: &Path, ref_spec: &str) -> Result<(Option<String>, Stri
 
 fn checkout_skill(cache: &Path, commit: &str, skill_path: &str, root: &Path) -> Result<PathBuf> {
     let target = root
-        .join(".skillmake-cache")
+        .join(".skillbuild-cache")
         .join("checkout")
         .join(commit)
         .join(skill_path);
@@ -557,7 +557,7 @@ pub fn compile_skill(
     }
     let ctx_json = serde_json::to_string(&ctx).unwrap_or_default();
     let provenance = json!({
-        "compiler": format!("skillmake {}", env!("CARGO_PKG_VERSION")),
+        "compiler": format!("skillbuild {}", env!("CARGO_PKG_VERSION")),
         "format": skill.format.clone().unwrap_or_else(|| "1.0".to_string()),
         "ctxVersion": ctx.get("ctxVersion").cloned().unwrap_or(Value::Null),
         "ctxHash": format!("sha256:{}", sha256_hex(&ctx_json)),

@@ -97,7 +97,7 @@ fn collect(dir: &Path, root: &Path, ignores: &[String], out: &mut Vec<Entry>) ->
 }
 
 fn load_ignores(root: &Path) -> Vec<String> {
-    match fs::read_to_string(root.join(".skillmakeignore")) {
+    match fs::read_to_string(root.join(".skillbuildignore")) {
         Ok(text) => text
             .lines()
             .map(str::trim)
@@ -181,7 +181,7 @@ pub fn dir_digest(root: &Path) -> Result<String> {
     }
 
     let mut hasher = Sha256::new();
-    hasher.update(b"skillmake-dir-v1\n");
+    hasher.update(b"skillbuild-dir-v1\n");
     for entry in &entries {
         let mut record = Sha256::new();
         match entry {

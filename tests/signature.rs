@@ -5,10 +5,10 @@ use std::fs;
 use base64::Engine;
 use ed25519_dalek::SigningKey;
 use serde_json::json;
-use skillmake::signature;
+use skillbuild::signature;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("skillmake-sig-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skillbuild-sig-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir

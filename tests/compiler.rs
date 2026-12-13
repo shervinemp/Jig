@@ -3,13 +3,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use skillmake::compiler::{compile_skill, relative_identity, CompileOptions};
-use skillmake::digest::dir_digest;
-use skillmake::lockfile::{self, LockedSource};
-use skillmake::manifest::{discover_skills, load_skill};
+use skillbuild::compiler::{compile_skill, relative_identity, CompileOptions};
+use skillbuild::digest::dir_digest;
+use skillbuild::lockfile::{self, LockedSource};
+use skillbuild::manifest::{discover_skills, load_skill};
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("skillmake-it-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skillbuild-it-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -36,7 +36,7 @@ fn v2_skill(root: &Path, name: &str, manifest_extra: &str, template: &str) -> Pa
         &format!("---\nname: {name}\ndescription: test skill\n---\nv1 fallback\n"),
     );
     write(
-        &dir.join("skillmake.yaml"),
+        &dir.join("skillbuild.yaml"),
         &format!(
             "name: {name}\ndescription: test skill\nversion: \"1.0.0\"\nformat: \"1.0\"\n{manifest_extra}"
         ),
@@ -60,7 +60,7 @@ fn lock_all(root: &Path) {
         );
     }
     lockfile::save(
-        &root.join("skillmake.lock.json"),
+        &root.join("skillbuild.lock.json"),
         &lockfile::Lockfile {
             lockfile_version: 2,
             sources,
@@ -86,7 +86,7 @@ fn examples_compile_deterministically() {
     let dir = root.join("api-security-audit");
     let params = json!({ "framework": "fastapi", "severity": "high" });
     let mut options = CompileOptions::new(root.clone());
-    options.lockfile = lockfile::load(&root.join("skillmake.lock.json")).unwrap();
+    options.lockfile = lockfile::load(&root.join("skillbuild.lock.json")).unwrap();
 
     let first = compile_skill(&dir, params.clone(), &host_ctx(), &options).unwrap();
     let second = compile_skill(&dir, params, &host_ctx(), &options).unwrap();
@@ -147,7 +147,7 @@ fn import_cycle_is_detected() {
     );
     lock_all(&ws);
     let mut options = CompileOptions::new(ws.clone());
-    options.lockfile = lockfile::load(&ws.join("skillmake.lock.json")).unwrap();
+    options.lockfile = lockfile::load(&ws.join("skillbuild.lock.json")).unwrap();
     let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &options).unwrap_err();
     assert_eq!(err.code, "E_IMPORT_CYCLE");
     let _ = fs::remove_dir_all(&ws);
@@ -171,7 +171,7 @@ fn import_depth_is_enforced() {
     }
     lock_all(&ws);
     let mut options = CompileOptions::new(ws.clone());
-    options.lockfile = lockfile::load(&ws.join("skillmake.lock.json")).unwrap();
+    options.lockfile = lockfile::load(&ws.join("skillbuild.lock.json")).unwrap();
     let err = compile_skill(&ws.join("a"), json!({}), &host_ctx(), &options).unwrap_err();
     assert_eq!(err.code, "E_IMPORT_DEPTH");
     let _ = fs::remove_dir_all(&ws);
@@ -206,7 +206,7 @@ fn tool_escalation_is_rejected() {
         "---\nname: root\ndescription: t\nallowed-tools: file_read\n---\nfallback\n",
     );
     write(
-        &root.join("skillmake.yaml"),
+        &root.join("skillbuild.yaml"),
         "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: lazy\n",
     );
     write(&root.join("SKILL.tmpl.md"), "root");
@@ -225,7 +225,7 @@ fn tool_escalation_is_rejected() {
 
 #[test]
 fn template_multibyte_after_brace_does_not_panic() {
-    use skillmake::template::render_template;
+    use skillbuild::template::render_template;
     use std::collections::HashMap;
     let out = render_template(
         "{é {{ params.name }}",

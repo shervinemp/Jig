@@ -1,16 +1,16 @@
-# Skillmake Guide
+# Skillbuild Guide
 
-A practical guide to authoring, composing, and serving Skillmake files.
+A practical guide to authoring, composing, and serving Skillbuild files.
 The normative specification is [`SPEC.md`](../SPEC.md); this document is the
 how-to.
 
 ## Contents
 
-1. [What Skillmake is](#1-what-skillmake-is)
+1. [What Skillbuild is](#1-what-skillbuild-is)
 2. [Who this is for](#2-who-this-is-for)
 3. [Core concepts](#3-core-concepts)
 4. [Install and build](#4-install-and-build)
-5. [Quick start: your first Skillmake skill](#5-quick-start-your-first-skillmake-skill)
+5. [Quick start: your first Skillbuild skill](#5-quick-start-your-first-skillbuild-skill)
 6. [Anatomy of a skill](#6-anatomy-of-a-skill)
 7. [Parameters](#7-parameters)
 8. [Templates](#8-templates)
@@ -28,14 +28,14 @@ how-to.
 
 ---
 
-## 1. What Skillmake is
+## 1. What Skillbuild is
 
 Skills are small directories of Markdown (plus optional scripts and assets)
 that teach an agent how to do something: a code-review checklist, a SQL style
 standard, an API-audit workflow. The v1 format (`SKILL.md` with YAML
 frontmatter) is the [agentskills.io](https://agentskills.io) standard.
 
-Skillmake is a **strict superset** of v1 that adds:
+Skillbuild is a **strict superset** of v1 that adds:
 
 - **typed parameters** - one skill with `strictness: high` instead of five
   near-duplicate files;
@@ -48,12 +48,12 @@ Skillmake is a **strict superset** of v1 that adds:
 - **deterministic compilation** - identical inputs always produce identical
   output, which makes evals, caching, and CI drift checks real.
 
-Every v1 skill is a valid Skillmake skill. A directory with no `skillmake.yaml` is
+Every v1 skill is a valid Skillbuild skill. A directory with no `skillbuild.yaml` is
 compiled as v1, literally.
 
 ## 2. Who this is for
 
-Use Skillmake when at least one of these is true:
+Use Skillbuild when at least one of these is true:
 
 - **You maintain a shared skill library** across repos or teams and are tired
   of copy-paste drift between variants.
@@ -75,12 +75,12 @@ machinery only pays off with scale, multiple authors, or multiple runtimes.
 
 | Concept | What it is |
 |---|---|
-| **Skill** | A directory with `SKILL.md` and optionally `skillmake.yaml` / `SKILL.tmpl.md` |
-| **Manifest** | `skillmake.yaml`: version, params schema, imports, requirements |
+| **Skill** | A directory with `SKILL.md` and optionally `skillbuild.yaml` / `SKILL.tmpl.md` |
+| **Manifest** | `skillbuild.yaml`: version, params schema, imports, requirements |
 | **Template** | `SKILL.tmpl.md`: Markdown with `{{ }}` / `{% %}` tags |
 | **ctx** | Static host context (model tier, workspace, capabilities) available to templates |
 | **Import** | Another skill referenced from a manifest, `inline` or `lazy` |
-| **Lockfile** | `skillmake.lock.json`: resolved sources, versions, commits, integrity digests |
+| **Lockfile** | `skillbuild.lock.json`: resolved sources, versions, commits, integrity digests |
 | **Trust** | Whether an import's digest matches the lockfile (verified) or not (unverified) |
 | **Meta-MCP** | The 2-tool MCP server (`search_skills`, `load_skill`) that serves a workspace |
 
@@ -101,14 +101,14 @@ Running it with no arguments prints:
 usage: skills <build|lock|lint|verify|serve> [--check] [--params key=value] [--skill name] [--ctx file] [root]
 ```
 
-## 5. Quick start: your first Skillmake skill
+## 5. Quick start: your first Skillbuild skill
 
 Create `my-skills/hello/`:
 
 ```
 hello/
 ├── SKILL.md
-├── skillmake.yaml
+├── skillbuild.yaml
 └── SKILL.tmpl.md
 ```
 
@@ -123,7 +123,7 @@ description: Greets a person by name. Use when the user asks for a greeting.
 Greet the user.
 ```
 
-`skillmake.yaml`:
+`skillbuild.yaml`:
 
 ```yaml
 name: hello
@@ -152,7 +152,7 @@ Greet **{{ params.name }}**{% if params.excited %} with enthusiasm{% endif %}.
 Build it:
 
 ```powershell
-skillmake build my-skills --skill hello --params name=Ada
+skillbuild build my-skills --skill hello --params name=Ada
 ```
 
 Output lands in `my-skills/dist/hello/SKILL.md` plus `provenance.json`.
@@ -161,7 +161,7 @@ Output lands in `my-skills/dist/hello/SKILL.md` plus `provenance.json`.
 Missing a required param fails fast, before any model runs:
 
 ```powershell
-skillmake build my-skills --skill hello
+skillbuild build my-skills --skill hello
 # E_PARAM_INVALID: required property missing (params.name)
 ```
 
@@ -171,9 +171,9 @@ skillmake build my-skills --skill hello
 
 v1 rules apply. Frontmatter keys: `name`, `description`, `license`,
 `compatibility`, `metadata`, `allowed-tools`. Strict v1 validators reject any
-other top-level key, which is why Skillmake data lives in the sidecar.
+other top-level key, which is why Skillbuild data lives in the sidecar.
 
-### skillmake.yaml (optional)
+### skillbuild.yaml (optional)
 
 | Field | Required | Notes |
 |---|---|---|
@@ -191,11 +191,11 @@ other top-level key, which is why Skillmake data lives in the sidecar.
 
 ### Editor support
 
-`spec/schemas/skillmake.schema.json` drives autocomplete and validation in YAML
+`spec/schemas/skillbuild.schema.json` drives autocomplete and validation in YAML
 editors. Add this as the first line of a manifest (it is a comment, not a key):
 
 ```yaml
-# yaml-language-server: $schema=../spec/schemas/skillmake.schema.json
+# yaml-language-server: $schema=../spec/schemas/skillbuild.schema.json
 ```
 
 VS Code with the YAML extension picks it up automatically; adjust the relative
@@ -203,7 +203,7 @@ path to your repo layout.
 
 ### SKILL.tmpl.md (optional)
 
-The Skillmake template. If absent, the `SKILL.md` body is compiled as the template.
+The Skillbuild template. If absent, the `SKILL.md` body is compiled as the template.
 If present, `SKILL.md` is just the v1 fallback artifact.
 
 ## 7. Parameters
@@ -377,11 +377,11 @@ than schema inheritance and stays readable.
 When you do want to inherit, do it once at authoring time instead of at runtime:
 
 ```powershell
-skillmake wrap <skill-dir> --import owasp --rename strictness=severity
-# prints the merged params schema and the binding block to paste into skillmake.yaml
+skillbuild wrap <skill-dir> --import owasp --rename strictness=severity
+# prints the merged params schema and the binding block to paste into skillbuild.yaml
 ```
 
-`skillmake wrap` resolves the import, merges the child schema under the wrapper's own
+`skillbuild wrap` resolves the import, merges the child schema under the wrapper's own
 definitions (wrapper wins), drops `required` entries that have a wrapper default, and
 emits the matching `params:` bindings. The runtime never merges schemas.
 
@@ -391,23 +391,23 @@ The shipped example workspace shows the full pattern:
 examples/
 ├── api-security-audit/
 │   ├── SKILL.md
-│   ├── skillmake.yaml        # imports owasp (inline) and sarif (lazy)
+│   ├── skillbuild.yaml        # imports owasp (inline) and sarif (lazy)
 │   └── SKILL.tmpl.md
 ├── shared/
-│   ├── owasp-api/          # Skillmake skill with a strictness param
+│   ├── owasp-api/          # Skillbuild skill with a strictness param
 │   └── sarif-output/       # plain v1 skill
-└── skillmake.lock.json
+└── skillbuild.lock.json
 ```
 
 ```powershell
-skillmake lock examples
-skillmake build examples --skill owasp-api
-skillmake build examples --skill api-security-audit --params framework=fastapi
+skillbuild lock examples
+skillbuild build examples --skill owasp-api
+skillbuild build examples --skill api-security-audit --params framework=fastapi
 ```
 
 ## 11. Versions, pinning, and the lockfile
 
-`skillmake.lock.json` records every resolved source:
+`skillbuild.lock.json` records every resolved source:
 
 ```json
 {
@@ -427,11 +427,11 @@ Workflow:
 
 | Command | Use |
 |---|---|
-| `skillmake lock` | Resolve imports and write the lockfile (fetches git refs) |
-| `skillmake lock --check` | CI: fail if the lockfile is stale |
-| `skillmake verify` | Re-check directory digests and signatures |
+| `skillbuild lock` | Resolve imports and write the lockfile (fetches git refs) |
+| `skillbuild lock --check` | CI: fail if the lockfile is stale |
+| `skillbuild verify` | Re-check directory digests and signatures |
 
-The lockfile is generated: after editing imports, run `skillmake lock` and commit
+The lockfile is generated: after editing imports, run `skillbuild lock` and commit
 the result. (SPEC also defines `install` / `ci` / `update` flows for consumer
 workspaces; the reference CLI currently implements `lock` and `verify`.)
 
@@ -442,19 +442,19 @@ importers are intersected; if they cannot agree you get
 ## 12. Trust, integrity, and signatures
 
 - A source is **verified** when its directory digest matches the lockfile.
-  Registry signatures are checked separately by `skillmake verify`.
+  Registry signatures are checked separately by `skillbuild verify`.
 - An unverified **inline** import is downgraded to lazy: you get a warning
   and a placeholder comment instead of the content. This is the safe default;
   `strictTrust: true` makes it a hard error instead.
-- Signatures: `skillmake.sig` next to the manifest, verified against
-  `skillmake.keys.json` at the workspace root:
+- Signatures: `skillbuild.sig` next to the manifest, verified against
+  `skillbuild.keys.json` at the workspace root:
 
 ```json
 { "keys": { "acme": "<base64 ed25519 public key>" } }
 ```
 
 ```powershell
-skillmake verify examples
+skillbuild verify examples
 # 0 verified, 2 unsigned
 ```
 
@@ -464,7 +464,7 @@ skill fails there with `E_INTEGRITY_MISMATCH`.
 ## 13. Serving skills over MCP
 
 ```powershell
-skillmake serve examples
+skillbuild serve examples
 ```
 
 Speaks MCP over stdio with exactly two tools:
@@ -484,7 +484,7 @@ Harness configuration is one entry:
 ```
 
 Hosts that know static context pass it once under
-`_meta["skillmake/session-ctx"]` (on `initialize` is enough - the server caches it for
+`_meta["skillbuild/session-ctx"]` (on `initialize` is enough - the server caches it for
 the session, and it can be resent to replace it). Send the complete object, not a patch,
 and never make the model author it.
 
@@ -497,7 +497,7 @@ Recommended bootstrap rule for the repo's `AGENTS.md`:
 ## 14. Linting and CI
 
 ```powershell
-skillmake lint examples
+skillbuild lint examples
 # 0 warning(s)
 ```
 
@@ -505,7 +505,7 @@ Checks: unused inline imports, ctx conditionals that ignore `"unknown"`,
 and contradictory directives in an import closure (JSON-only vs prose,
 terse vs exhaustive).
 
-`skillmake ci` chains the whole pipeline: lockfile consistency, digest/signature
+`skillbuild ci` chains the whole pipeline: lockfile consistency, digest/signature
 verification, and `build --check` for committed artifacts.
 
 A minimal GitHub Actions pipeline (the repo's own `.github/workflows/ci.yml`
@@ -528,14 +528,14 @@ jobs:
 
 ## 15. Worked examples
 
-### A. Upgrading a v1 skill to parameterized Skillmake
+### A. Upgrading a v1 skill to parameterized Skillbuild
 
 Before: `pr-review-strict/SKILL.md` and `pr-review-quick/SKILL.md`.
 
 After: one skill, `pr-review/`:
 
 ```yaml
-# skillmake.yaml
+# skillbuild.yaml
 name: pr-review
 description: Reviews a pull request. Use for code review or pre-merge checks.
 version: "2.0.0"
@@ -602,10 +602,10 @@ imports:
     mode: inline
 ```
 
-`skillmake lock` clones/fetches into `.skillmake-cache/`, resolves the range to the
+`skillbuild lock` clones/fetches into `.skillbuild-cache/`, resolves the range to the
 maximum satisfying tag, records the tag version, commit, and directory digest,
 and checks the skill out at that commit. Later builds are offline and pinned
-until you run `skills update`. Check `.skillmake-cache/` into `.gitignore`, not git.
+until you run `skills update`. Check `.skillbuild-cache/` into `.gitignore`, not git.
 
 ### D. Model-adaptive instructions
 
@@ -654,7 +654,7 @@ Follow these steps for each failing test:
   reason; watch the token warning.
 - Treating `SKILL.md` and `SKILL.tmpl.md` as two hand-maintained sources -
   `SKILL.md` is generated when a template exists.
-- Committing `.skillmake-cache/` or `dist/`.
+- Committing `.skillbuild-cache/` or `dist/`.
 
 ## 17. Troubleshooting
 
@@ -668,22 +668,22 @@ Follow these steps for each failing test:
 | `E_IMPORT_DEPTH` | more than 3 transitive levels | flatten the graph |
 | `E_PATH_ESCAPE` | import points outside the workspace | move the skill under the workspace root |
 | `E_TOOL_ESCALATION` | child's `allowed-tools` exceeds the root's | grant it in the root or remove it |
-| `W_IMPORT_DOWNGRADED` | import unverified (no/stale lockfile) | run `skillmake lock` |
+| `W_IMPORT_DOWNGRADED` | import unverified (no/stale lockfile) | run `skillbuild lock` |
 | `E_TRUST_UNVERIFIED` | `strictTrust` and unverified | lock the workspace or drop strictTrust |
-| `E_LOCKFILE_OUTDATED` | manifest changed since lock | `skillmake lock` |
+| `E_LOCKFILE_OUTDATED` | manifest changed since lock | `skillbuild lock` |
 | `E_INTEGRITY_MISMATCH` | imported content changed | re-lock after reviewing the change |
 | `E_VERSION_PIN_MISMATCH` | `load_skill(version=...)` differs from resolved | omit the pin or match it |
 | `E_TEMPLATE_SYNTAX` | malformed tag / expression | check quotes and `{% endif %}` balance |
 | `E_TEMPLATE_NONSCALAR_INTERP` | `{{ params.array }}` | use `join(...)` |
 | `E_TEMPLATE_NULL_INTERP` | `{{ params.missing }}` | use `default(...)` |
 | `E_TOKEN_BUDGET` | compiled output over 32k tokens | split into lazy imports |
-| `E_BUILD_DRIFT` | committed artifact stale | re-run `skillmake build` |
+| `E_BUILD_DRIFT` | committed artifact stale | re-run `skillbuild build` |
 | `E_FILENAME_COLLISION` | two files differ only by case | rename |
 
 ## 18. FAQ
 
 **Is this compatible with existing skill tools?** v1 tools read the
-`SKILL.md` fallback and ignore Skillmake files. Skillmake features need a Skillmake-aware host or
+`SKILL.md` fallback and ignore Skillbuild files. Skillbuild features need a Skillbuild-aware host or
 the Meta-MCP.
 
 **Does it execute code?** No. Templates have no I/O. `scripts/` are ordinary
@@ -692,9 +692,9 @@ v1 scripts that the *agent* may run; the compiler never does.
 **Do I need git?** Only for `git:` imports.
 
 **Can I use it offline?** Yes for `path:` imports and for git sources already
-in `.skillmake-cache/` with a lockfile.
+in `.skillbuild-cache/` with a lockfile.
 
-**Where does fetched content live?** `.skillmake-cache/` in the workspace. Add it
+**Where does fetched content live?** `.skillbuild-cache/` in the workspace. Add it
 to `.gitignore`.
 
 **Why Rust?** One static binary, no runtime, cross-platform, fast - and the

@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use skillmake::params::{check_schema, validate};
+use skillbuild::params::{check_schema, validate};
 
 // ---------------------------------------------------------------- Jinja helpers
 
@@ -52,7 +52,7 @@ fn to_mj(value: &Value) -> minijinja::Value {
 }
 
 fn ours(src: &str, scope: &Value) -> Result<String, String> {
-    skillmake::template::render_template(src, scope, &HashMap::new()).map_err(|e| e.to_string())
+    skillbuild::template::render_template(src, scope, &HashMap::new()).map_err(|e| e.to_string())
 }
 
 fn jinja(env: &minijinja::Environment<'static>, src: &str, scope: &Value) -> String {
@@ -283,7 +283,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if path.is_dir() {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             // Build artifacts and caches are not sources.
-            if name == "dist" || name == ".skillmake-cache" || name == "target" {
+            if name == "dist" || name == ".skillbuild-cache" || name == "target" {
                 continue;
             }
             walk(&path, out);
@@ -306,7 +306,7 @@ fn repo_files() -> Vec<PathBuf> {
 fn manifest_versions_are_semver() {
     let mut checked = 0;
     for path in repo_files() {
-        if path.file_name().and_then(|n| n.to_str()) != Some("skillmake.yaml") {
+        if path.file_name().and_then(|n| n.to_str()) != Some("skillbuild.yaml") {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

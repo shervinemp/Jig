@@ -1,11 +1,11 @@
-# Skillmake
+# Skillbuild
 
 **Composable, verifiable agent skills.** A deterministic compiler for a strict
 superset of the [Agent Skills](https://agentskills.io) format: a plain `SKILL.md`
 keeps working everywhere; add a sidecar when you need parameters, imports,
 integrity, or a server.
 
-- **v1 compatible** - every Skillmake skill is a valid v1 skill; v1 tools simply ignore
+- **v1 compatible** - every Skillbuild skill is a valid v1 skill; v1 tools simply ignore
   the sidecar.
 - **Composable** - import shared skills inline or lazily, forward params, pin git
   sources in a lockfile.
@@ -16,23 +16,23 @@ integrity, or a server.
 - **Servable** - a built-in MCP server (`search_skills` / `load_skill`).
 - **Small** - one Rust binary, 8 runtime dependencies, no runtime.
 
-> **Naming note:** "Skillmake" names an independent, draft superset profile of the
+> **Naming note:** "Skillbuild" names an independent, draft superset profile of the
 > agentskills.io format. It is not an official version of the Agent Skills standard
 > and is not endorsed by its maintainers. "v1" in these documents refers to the
-> published agentskills.io format; "Skillmake" refers to this profile.
+> published agentskills.io format; "Skillbuild" refers to this profile.
 
 ## 60-second quickstart
 
 ```powershell
-cargo build --release          # binary at target/release/skillmake
-skillmake init my-skill             # v1-valid SKILL.md + skillmake.yaml
-skillmake build my-skill            # compiles to my-skill/dist/my-skill/SKILL.md
-skillmake serve .                   # MCP stdio server over the workspace
+cargo build --release          # binary at target/release/skillbuild
+skillbuild init my-skill             # v1-valid SKILL.md + skillbuild.yaml
+skillbuild build my-skill            # compiles to my-skill/dist/my-skill/SKILL.md
+skillbuild serve .                   # MCP stdio server over the workspace
 ```
 
-`skillmake init` scaffolds a skill that builds immediately. Edit `SKILL.md` (or add
-`SKILL.tmpl.md` for a Skillmake template), declare params in `skillmake.yaml`, and re-run
-`skillmake build`.
+`skillbuild init` scaffolds a skill that builds immediately. Edit `SKILL.md` (or add
+`SKILL.tmpl.md` for a Skillbuild template), declare params in `skillbuild.yaml`, and re-run
+`skillbuild build`.
 
 ## What the superset buys you
 
@@ -40,7 +40,7 @@ One skill source, compiled for different hosts. Params are validated against a s
 imports are bound and pinned, and the host context selects the instruction tone:
 
 ```powershell
-skillmake build examples --skill api-security-audit --params framework=fastapi
+skillbuild build examples --skill api-security-audit --params framework=fastapi
 ```
 
 ```markdown
@@ -63,7 +63,7 @@ When formatting machine-readable output, load the `sarif` sub-skill.
 ```
 
 ```powershell
-skillmake build examples --skill api-security-audit `
+skillbuild build examples --skill api-security-audit `
   --params framework=express --params severity=high --ctx examples/ctx-fast.json
 ```
 
@@ -86,7 +86,7 @@ Flag every finding, including informational ones, and require a proof of concept
 ...
 ```
 
-`owasp` is a shared skill imported inline: pinned in `skillmake.lock.json`, verified
+`owasp` is a shared skill imported inline: pinned in `skillbuild.lock.json`, verified
 against its digest (the banner shows the resolved version and trust), and its
 `strictness` is bound from the parent's `severity`. The `sarif` import stays lazy - the
 model calls `load_skill(name="sarif")` only when it needs machine-readable output.
@@ -97,9 +97,9 @@ model calls `load_skill(name="sarif")` only when it needs machine-readable outpu
   imports, lockfile, trust, MCP serving, worked examples, troubleshooting, FAQ.
 - `CRITIQUE.md` - audit of the original "Designing Skills v2" proposal and its 2.0-rc1
   spec, with severity ratings and remedies.
-- `SPEC.md` - the complete Skillmake specification (consolidated; supersedes the 2.0-rc1 draft).
-- `spec/schemas/` - JSON Schemas for `skillmake.yaml`, the static `ctx` payload, and
-  `skillmake.lock.json`.
+- `SPEC.md` - the complete Skillbuild specification (consolidated; supersedes the 2.0-rc1 draft).
+- `spec/schemas/` - JSON Schemas for `skillbuild.yaml`, the static `ctx` payload, and
+  `skillbuild.lock.json`.
 - `spec/conformance/` - conformance fixture format and required coverage.
 - `examples/` - a worked multi-skill workspace: `api-security-audit` imports
   `owasp-api` inline (with bound params) and `sarif-output` lazily.
@@ -112,20 +112,20 @@ cargo build --release
 cargo test
 ```
 
-CLI (binary name `skillmake`; `skillmake help <command>` explains each one):
+CLI (binary name `skillbuild`; `skillbuild help <command>` explains each one):
 
 ```
-skillmake init   my-skill                                  # scaffold a new skill
-skillmake lock   examples                                  # write examples/skillmake.lock.json
-skillmake lock   examples --check                          # fail if the lockfile is stale
-skillmake build  examples --skill owasp-api                 # compile one skill to examples/dist
-skillmake build  examples --skill api-security-audit --params framework=fastapi
-skillmake build  examples --skill api-security-audit --params framework=fastapi --check
-skillmake lint   examples
-skillmake verify examples                                  # signatures + directory digests
-skillmake ci     examples --skill owasp-api                 # lock --check + verify + build --check
-skillmake wrap   examples/api-security-audit --import owasp --rename strictness=severity
-skillmake serve  examples                                  # MCP stdio server (search_skills, load_skill)
+skillbuild init   my-skill                                  # scaffold a new skill
+skillbuild lock   examples                                  # write examples/skillbuild.lock.json
+skillbuild lock   examples --check                          # fail if the lockfile is stale
+skillbuild build  examples --skill owasp-api                 # compile one skill to examples/dist
+skillbuild build  examples --skill api-security-audit --params framework=fastapi
+skillbuild build  examples --skill api-security-audit --params framework=fastapi --check
+skillbuild lint   examples
+skillbuild verify examples                                  # signatures + directory digests
+skillbuild ci     examples --skill owasp-api                 # lock --check + verify + build --check
+skillbuild wrap   examples/api-security-audit --import owasp --rename strictness=severity
+skillbuild serve  examples                                  # MCP stdio server (search_skills, load_skill)
 ```
 
 Options: `--check`, `--params key=value` (repeatable), `--skill name`, `--ctx file.json`,

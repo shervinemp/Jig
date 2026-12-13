@@ -1,5 +1,5 @@
 /target
 /dist
 /examples/dist
-/.skillmake-cache
+/.skillbuild-cache
 *.tmp

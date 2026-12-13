@@ -9,7 +9,7 @@ fn temp_dir(tag: &str) -> PathBuf {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!(
-        "skillmake-cli-{}-{tag}-{unique}",
+        "skillbuild-cli-{}-{tag}-{unique}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
@@ -18,7 +18,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn run_cli(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_skillmake"))
+    Command::new(env!("CARGO_BIN_EXE_skillbuild"))
         .args(args)
         .output()
         .unwrap()
@@ -34,7 +34,7 @@ fn help_and_version_exit_zero() {
 
     let out = run_cli(&["build", "--help"]);
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("skillmake build"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("skillbuild build"));
 
     let out = run_cli(&["--version"]);
     assert!(out.status.success());
@@ -54,7 +54,7 @@ fn init_scaffolds_a_buildable_skill() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(target.join("SKILL.md").is_file());
-    assert!(target.join("skillmake.yaml").is_file());
+    assert!(target.join("skillbuild.yaml").is_file());
 
     let out = run_cli(&["build", path]);
     assert!(

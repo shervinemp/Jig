@@ -1,0 +1,13 @@
+{
+  "lockfileVersion": 2,
+  "sources": {
+    "path:a": {
+      "version": "1.0.0",
+      "integrity": "sha256-Et7fRIShc0CDt8la5Wd4OBlUaCMLzgfvECaY2R/dB1M="
+    },
+    "path:b": {
+      "version": "1.0.0",
+      "integrity": "sha256-prktWRYmASu2WMsiuyGZtilflw0v1lpvbNgneMszFHc="
+    }
+  }
+}

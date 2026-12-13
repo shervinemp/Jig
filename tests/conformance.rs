@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use skillmake::compiler::{compile_skill, CompileOptions};
-use skillmake::lockfile;
+use skillbuild::compiler::{compile_skill, CompileOptions};
+use skillbuild::lockfile;
 
 fn fixture_dirs(base: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = fs::read_dir(base)
@@ -42,7 +42,7 @@ fn run_case(dir: &Path) -> Result<(), String> {
 
     let mut options = CompileOptions::new(workspace.clone());
     options.lockfile =
-        lockfile::load(&workspace.join("skillmake.lock.json")).map_err(|e| e.to_string())?;
+        lockfile::load(&workspace.join("skillbuild.lock.json")).map_err(|e| e.to_string())?;
 
     let result = compile_skill(&workspace.join(skill_name), params.clone(), &ctx, &options);
     match case["expect"].as_str().unwrap_or("ok") {

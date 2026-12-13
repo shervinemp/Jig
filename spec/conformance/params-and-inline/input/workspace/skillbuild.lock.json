@@ -3,7 +3,7 @@
   "sources": {
     "path:helper": {
       "version": "1.2.0",
-      "integrity": "sha256-OdGi5mb/nuP/uPURk6T4iwnIaHRzrEkvkqkyfm1LdiE="
+      "integrity": "sha256-G51vUt7c1d7iPM0Qos2a0ss30Miqo3VkXyigzFDXXPs="
     }
   }
 }

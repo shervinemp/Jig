@@ -1,4 +1,4 @@
-//! Skillmake reference compiler library.
+//! Skillbuild reference compiler library.
 
 pub mod compiler;
 pub mod ctx;
