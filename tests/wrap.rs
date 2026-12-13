@@ -121,3 +121,27 @@ fn wrapper_default_satisfies_required_child_param() {
     );
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn wrapper_param_shadowing_the_import_is_reported() {
+    let ws = workspace(
+        "shadow",
+        "  type: object\n  properties:\n    strictness:\n      type: integer\n",
+    );
+    let wrapped = wrap_import(
+        &ws.join("parent"),
+        "base",
+        &CompileOptions::new(ws.clone()),
+        &WrapOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        wrapped
+            .warnings
+            .iter()
+            .any(|w| w.contains("W_PARAM_SHADOW")),
+        "{:?}",
+        wrapped.warnings
+    );
+    let _ = fs::remove_dir_all(&ws);
+}

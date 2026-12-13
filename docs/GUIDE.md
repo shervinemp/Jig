@@ -542,8 +542,9 @@ skillbuild lint examples
 ```
 
 Checks: unused inline imports, ctx conditionals that ignore `"unknown"`,
-and contradictory directives in an import closure (JSON-only vs prose,
-terse vs exhaustive).
+contradictory directives in an import closure (JSON-only vs prose,
+terse vs exhaustive), and forwarded params whose parent and child schemas are
+incompatible (`W_PARAM_MISMATCH`).
 
 `skillbuild ci` chains the whole pipeline: frozen lockfile resolution, digest and
 signature verification, and `build --check` for committed artifacts.

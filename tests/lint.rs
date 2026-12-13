@@ -87,3 +87,37 @@ fn ctx_unknown_fallthrough_is_reported() {
     );
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn forwarded_param_schema_mismatch_is_reported() {
+    let ws = temp_dir("forward");
+    let root = ws.join("root");
+    write(
+        &root.join("SKILL.md"),
+        "---\nname: root\ndescription: t\n---\nfallback\n",
+    );
+    write(
+        &root.join("skillbuild.yaml"),
+        "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nparams:\n  type: object\n  properties:\n    severity:\n      type: string\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: inline\n    forward: [severity]\n",
+    );
+    write(&root.join("SKILL.tmpl.md"), "{% include \"child\" %}\n");
+    let child = ws.join("child");
+    write(
+        &child.join("SKILL.md"),
+        "---\nname: child\ndescription: t\n---\nfallback\n",
+    );
+    write(
+        &child.join("skillbuild.yaml"),
+        "name: child\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nparams:\n  type: object\n  properties:\n    severity:\n      type: integer\n",
+    );
+    write(
+        &child.join("SKILL.tmpl.md"),
+        "severity {{ params.severity }}\n",
+    );
+    let warnings = lint::lint_workspace(&ws, &CompileOptions::new(ws.clone())).unwrap();
+    assert!(
+        warnings.iter().any(|w| w.contains("W_PARAM_MISMATCH")),
+        "{warnings:?}"
+    );
+    let _ = fs::remove_dir_all(&ws);
+}

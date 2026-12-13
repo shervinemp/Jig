@@ -698,6 +698,9 @@ fn cmd_wrap(args: &[String]) -> Result<()> {
             rename,
         },
     )?;
+    for warning in &wrapped.warnings {
+        eprintln!("warning: {warning}");
+    }
     let doc = json!({
         "params": wrapped.params,
         "imports": { alias.clone(): { "params": wrapped.import_params } },

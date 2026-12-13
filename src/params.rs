@@ -298,6 +298,30 @@ pub fn validate_defaults(schema: &Value, path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Whether two param schemas describe clearly different values: different
+/// JSON types (`integer` is a kind of `number`) or disjoint enums. Deliberately
+/// conservative - it only reports mismatches that are unambiguous.
+pub fn schemas_conflict(a: &Value, b: &Value) -> bool {
+    fn type_name(schema: &Value) -> Option<&str> {
+        schema.get("type").and_then(Value::as_str)
+    }
+    if let (Some(a_type), Some(b_type)) = (type_name(a), type_name(b)) {
+        let numeric = |t: &str| t == "number" || t == "integer";
+        if a_type != b_type && !(numeric(a_type) && numeric(b_type)) {
+            return true;
+        }
+    }
+    if let (Some(a_enum), Some(b_enum)) = (
+        a.get("enum").and_then(Value::as_array),
+        b.get("enum").and_then(Value::as_array),
+    ) {
+        if !a_enum.iter().any(|value| b_enum.contains(value)) {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

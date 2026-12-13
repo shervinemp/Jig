@@ -551,7 +551,7 @@ and `skillbuild.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
 |---|---|
 | `skillbuild build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
 | `skillbuild build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
-| `skillbuild wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. |
+| `skillbuild wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. Warns (`W_PARAM_SHADOW`) when a wrapper param overrides an import param of the same name with a different schema. |
 | `skillbuild ci` | One-command pipeline: `lock --check` -> `verify` -> `build --check` for committed artifacts. |
 | `skillbuild lint` | Section 12. |
 
@@ -565,6 +565,7 @@ Warnings, sorted by (skill, check, location):
 2. `W_CTX_UNKNOWN_FALLTHROUGH` (Section 6.4).
 3. `W_IMPORT_UNUSED`: a declared inline import never included or appended.
 4. `W_PRECEDENCE_BANNER_MISSING`: an import block without a precedence banner.
+5. `W_PARAM_MISMATCH`: a forwarded param whose parent and child schemas are incompatible (different JSON types, or disjoint enums). Conservative by design: only unambiguous mismatches are reported.
 
 Lint never rewrites. Exit code is 0 unless `--strict`.
 

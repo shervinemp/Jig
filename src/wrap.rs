@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use crate::compiler::{resolve_import, CompileOptions};
 use crate::error::{Result, SkillError};
 use crate::manifest::load_skill;
+use crate::params;
 
 #[derive(Default)]
 pub struct WrapOptions {
@@ -25,6 +26,8 @@ pub struct WrapOptions {
 pub struct Wrapped {
     pub params: Value,
     pub import_params: Value,
+    /// Non-fatal interface hazards found while flattening.
+    pub warnings: Vec<String>,
 }
 
 pub fn wrap_import(
@@ -132,7 +135,15 @@ pub fn wrap_import(
     }
 
     // The wrapper's own definitions win.
+    let mut warnings = Vec::new();
     for (name, schema) in parent_props {
+        if let Some(existing) = merged_props.get(&name) {
+            if params::schemas_conflict(existing, &schema) {
+                warnings.push(format!(
+                    "W_PARAM_SHADOW: wrapper param {name:?} overrides the import's param of the same name with a different schema"
+                ));
+            }
+        }
         merged_props.insert(name, schema);
     }
 
@@ -163,5 +174,6 @@ pub fn wrap_import(
     Ok(Wrapped {
         params: Value::Object(merged),
         import_params: Value::Object(bindings),
+        warnings,
     })
 }

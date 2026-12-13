@@ -4,10 +4,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use regex::Regex;
+use serde_json::Value;
 
 use crate::compiler::{relative_identity, resolve_import, CompileOptions};
 use crate::error::Result;
 use crate::manifest::{discover_skills, load_skill};
+use crate::params;
 
 #[derive(Clone, Debug, Default)]
 struct Signals {
@@ -70,6 +72,48 @@ pub fn lint_workspace(root: &Path, options: &CompileOptions) -> Result<Vec<Strin
                     "W_IMPORT_UNUSED: {}: inline import {alias:?} is never included",
                     skill.name
                 ));
+            }
+            if let Some(forward) = &import.forward {
+                let child = load_skill(&resolve_import(&import.reference, &dir, options)?.dir)?;
+                let parent_props = skill
+                    .params
+                    .as_ref()
+                    .and_then(|schema| schema.get("properties"))
+                    .and_then(Value::as_object);
+                let child_props = child
+                    .params
+                    .as_ref()
+                    .and_then(|schema| schema.get("properties"))
+                    .and_then(Value::as_object);
+                if let (Some(parent_props), Some(child_props)) = (parent_props, child_props) {
+                    // (parent name, child name); the map form is {child: parent}.
+                    let pairs: Vec<(&str, &str)> = match forward {
+                        Value::Array(names) => names
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(|name| (name, name))
+                            .collect(),
+                        Value::Object(map) => map
+                            .iter()
+                            .filter_map(|(child_name, parent)| {
+                                parent.as_str().map(|parent| (parent, child_name.as_str()))
+                            })
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    for (parent_name, child_name) in pairs {
+                        if let (Some(parent_schema), Some(child_schema)) =
+                            (parent_props.get(parent_name), child_props.get(child_name))
+                        {
+                            if params::schemas_conflict(parent_schema, child_schema) {
+                                warnings.insert(format!(
+                                    "W_PARAM_MISMATCH: {}: forwarded {parent_name:?} -> {alias}.{child_name} has incompatible schemas",
+                                    skill.name
+                                ));
+                            }
+                        }
+                    }
+                }
             }
         }
         if skill.template.contains("ctx.")
