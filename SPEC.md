@@ -373,7 +373,9 @@ fixture reproduces byte-for-byte.
 - `inline`: compiled eagerly with bound params and inserted where the include
   appears (or appended if the template never includes it).
 - `lazy`: not inlined. The compiled output gets a compact reference entry with the
-  alias, pinned source, and resolved version so the model can call `load_skill`.
+  child skill name (not the parent-local alias), pinned source, resolved version,
+  and any params bound by the manifest, so the model can reproduce the binding
+  when it calls `load_skill`.
 
 ### 9.1.1 Param forwarding
 
@@ -549,13 +551,16 @@ and `skillbuild.keys.json` (`{"keys": {"<keyId>": "<base64 public key>"}}`).
 
 | Command | Behavior |
 |---|---|
-| `skillbuild build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. |
+| `skillbuild build` | Compile every skill; write `dist/<skill>/SKILL.md` and `provenance.json`. `--frozen` requires every import to resolve from the lockfile; `--bundle` inlines every verified import into one self-contained artifact. |
 | `skillbuild build --check` | Compile in memory and byte-compare with committed artifacts; drift is `E_BUILD_DRIFT`. Writes nothing. |
 | `skillbuild wrap <dir> --import <alias>` | Authoring-time flattening (Section 9.1.1): print the merged params schema and the binding block to paste into the manifest. Supports `--include`, `--exclude`, `--rename child=parent`, `--root`. Warns (`W_PARAM_SHADOW`) when a wrapper param overrides an import param of the same name with a different schema. |
-| `skillbuild ci` | One-command pipeline: `lock --check` -> `verify` -> `build --check` for committed artifacts. |
+| `skillbuild ci` | One-command pipeline: frozen lockfile resolution (Section 9.5) -> `verify` -> `build --check` from the lockfile. |
 | `skillbuild lint` | Section 12. |
 
-Recommended CI pipeline: `lock --check` → `verify` → `build --check` → conformance suite.
+Recommended CI pipeline: `skillbuild ci` → conformance suite. Run `lock --check`
+separately (e.g. a scheduled job) to detect upstream movement - it fails by
+design when a newer version satisfies a range, which should not block unrelated
+merges.
 
 ## 12. Lint
 

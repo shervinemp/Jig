@@ -450,6 +450,8 @@ the reference CLI.
 Semantics to know: one version per source (npm-style). Ranges from all
 importers are intersected; if they cannot agree you get
 `E_IMPORT_VERSION_CONFLICT`. `path:` imports are locked too, by digest.
+`skillbuild graph` shows the reverse view - which skills require which locked
+sources - and lists locked entries nothing references any more.
 
 ## 12. Trust, integrity, and signatures
 
@@ -565,9 +567,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test
-      - run: cargo run -q -- lock examples --check
-      - run: cargo run -q -- verify examples
-      - run: cargo run -q -- build examples --skill owasp-api --check
+      - run: cargo run -q -- ci examples
 ```
 
 Beyond the gate: `provenance.json` next to each artifact is the supply-chain

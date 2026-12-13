@@ -93,8 +93,9 @@ Flag every finding, including informational ones, and require a proof of concept
 
 `owasp` is a shared skill imported inline: pinned in `skillbuild.lock.json`, verified
 against its digest (the banner shows the resolved version and trust), and its
-`strictness` is bound from the parent's `severity`. The `sarif` import stays lazy - the
-model calls `load_skill(name="sarif")` only when it needs machine-readable output.
+`strictness` is bound from the parent's `severity`. The `sarif` import stays lazy -
+the model calls `load_skill(name="sarif-output")` only when it needs machine-readable
+output.
 
 ## Contents
 
