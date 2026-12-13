@@ -1,4 +1,4 @@
-# Jig sidecar manifest - see SPEC.md
+# Skillmake sidecar manifest - see SPEC.md
 name: api-security-audit
 description: Audits REST API endpoints for auth, injection, and validation flaws. Use when reviewing backend routes or preparing a security review.
 version: "1.2.0"

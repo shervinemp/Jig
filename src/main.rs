@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
 
-use jig::compiler::{compile_skill, lock_workspace, resolve_import, CompileOptions};
-use jig::error::{Result, SkillError};
-use jig::lockfile::{load as load_lockfile, save as save_lockfile};
+use skillmake::compiler::{compile_skill, lock_workspace, resolve_import, CompileOptions};
+use skillmake::error::{Result, SkillError};
+use skillmake::lockfile::{load as load_lockfile, save as save_lockfile};
 
 fn main() {
     if let Err(e) = run() {
@@ -32,7 +32,7 @@ fn run() -> Result<()> {
             Ok(())
         }
         Some("--version") | Some("-V") => {
-            println!("jig {VERSION}");
+            println!("skillmake {VERSION}");
             Ok(())
         }
         _ if wants_help => {
@@ -52,7 +52,7 @@ fn run() -> Result<()> {
         Some("serve") => cmd_serve(&args[1..]),
         Some(other) => {
             eprintln!("error: unknown command {other:?}");
-            eprintln!("run `jig help` for usage");
+            eprintln!("run `skillmake help` for usage");
             std::process::exit(2);
         }
     }
@@ -61,21 +61,21 @@ fn run() -> Result<()> {
 fn print_root_help() {
     println!(
         "\
-jig {VERSION} - compile, verify and serve Jig workspaces
+skillmake {VERSION} - compile, verify and serve Skillmake workspaces
 
 USAGE
-  jig <command> [options] [root]
+  skillmake <command> [options] [root]
 
 COMMANDS
-  init      Scaffold a new skill (v1-valid SKILL.md + jig.yaml)
+  init      Scaffold a new skill (v1-valid SKILL.md + skillmake.yaml)
   build     Compile skills into dist/<name>/SKILL.md
-  lock      Resolve imports and write jig.lock.json
+  lock      Resolve imports and write skillmake.lock.json
   lint      Check a workspace for warnings
   verify    Verify lockfile digests and signatures
   ci        lock --check + verify + build --check
   wrap      Print a flattened params schema for an import
   serve     Run the MCP stdio server
-  help      Show help (try: jig help build)
+  help      Show help (try: skillmake help build)
 
 COMMON OPTIONS
   --check              Compare instead of writing (build, lock)
@@ -86,9 +86,9 @@ COMMON OPTIONS
   --version            Show the version
 
 EXAMPLES
-  jig init my-skill
-  jig build my-skill
-  jig serve ."
+  skillmake init my-skill
+  skillmake build my-skill
+  skillmake serve ."
     );
 }
 
@@ -96,62 +96,62 @@ fn print_command_help(command: &str) {
     let text = match command {
         "init" => {
             "\
-jig init [dir] [--name <name>] [--description <text>]
+skillmake init [dir] [--name <name>] [--description <text>]
 
-Scaffold a new skill: a v1-valid SKILL.md plus jig.yaml.
+Scaffold a new skill: a v1-valid SKILL.md plus skillmake.yaml.
 Refuses to overwrite existing files.
 
 EXAMPLES
-  jig init my-skill
-  jig init . --name release-notes --description \"Writes release notes from a diff.\""
+  skillmake init my-skill
+  skillmake init . --name release-notes --description \"Writes release notes from a diff.\""
         }
         "build" => {
             "\
-jig build [root] [--skill <name>] [--params key=value] [--check] [--ctx <file>]
+skillmake build [root] [--skill <name>] [--params key=value] [--check] [--ctx <file>]
 
 Compile matching skills into <root>/dist/<name>/SKILL.md plus provenance.json.
 With --check, compare against committed artifacts and fail on drift.
 
 EXAMPLES
-  jig build .
-  jig build examples --skill api-security-audit --params framework=fastapi"
+  skillmake build .
+  skillmake build examples --skill api-security-audit --params framework=fastapi"
         }
         "lock" => {
             "\
-jig lock [root] [--check]
+skillmake lock [root] [--check]
 
-Resolve imports and write jig.lock.json (or verify it with --check)."
+Resolve imports and write skillmake.lock.json (or verify it with --check)."
         }
         "lint" => {
             "\
-jig lint [root]
+skillmake lint [root]
 
 Print workspace warnings (unused imports, ctx fallthrough, contradictions)."
         }
         "verify" => {
             "\
-jig verify [root]
+skillmake verify [root]
 
 Check lockfile digests and Ed25519 signatures of every pinned source."
         }
         "ci" => {
             "\
-jig ci [root] [--skill <name>] [--params key=value] [--ctx <file>]
+skillmake ci [root] [--skill <name>] [--params key=value] [--ctx <file>]
 
 Run the full pipeline: lock --check, verify, then build --check for committed
 artifacts."
         }
         "wrap" => {
             "\
-jig wrap <skill-dir> --import <alias> [--include a,b] [--exclude c]
+skillmake wrap <skill-dir> --import <alias> [--include a,b] [--exclude c]
             [--rename child=parent] [--root <workspace>]
 
 Print the merged params schema and the binding block for an import, to paste
-into jig.yaml."
+into skillmake.yaml."
         }
         "serve" => {
             "\
-jig serve [root]
+skillmake serve [root]
 
 Run the MCP stdio server exposing search_skills and load_skill for the
 workspace."
@@ -213,7 +213,7 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
             other if other.starts_with('-') => {
                 return Err(SkillError::new(
                     "E_CLI_USAGE",
-                    format!("unknown option {other:?} (try: jig help)"),
+                    format!("unknown option {other:?} (try: skillmake help)"),
                 ));
             }
             other => out.root = PathBuf::from(other),
@@ -307,7 +307,7 @@ fn cmd_init(args: &[String]) -> Result<()> {
             other if other.starts_with('-') => {
                 return Err(SkillError::new(
                     "E_CLI_USAGE",
-                    format!("unknown option {other:?} (try: jig help init)"),
+                    format!("unknown option {other:?} (try: skillmake help init)"),
                 ));
             }
             other => dir = PathBuf::from(other),
@@ -352,7 +352,7 @@ fn cmd_init(args: &[String]) -> Result<()> {
 
     fs::create_dir_all(&dir)?;
     let skill_md = dir.join("SKILL.md");
-    let manifest = dir.join("jig.yaml");
+    let manifest = dir.join("skillmake.yaml");
     if skill_md.exists() || manifest.exists() {
         return Err(SkillError::new(
             "E_CLI_USAGE",
@@ -364,7 +364,7 @@ fn cmd_init(args: &[String]) -> Result<()> {
     }
 
     let skill = format!(
-        "---\nname: {name}\ndescription: {description_yaml}\n---\n\n# {name}\n\n{description}\n\n## Instructions\n\n1. Replace this step with the real workflow.\n2. Keep `SKILL.md` valid for v1 tools; its body is also the Jig template until you add `SKILL.tmpl.md`.\n",
+        "---\nname: {name}\ndescription: {description_yaml}\n---\n\n# {name}\n\n{description}\n\n## Instructions\n\n1. Replace this step with the real workflow.\n2. Keep `SKILL.md` valid for v1 tools; its body is also the Skillmake template until you add `SKILL.tmpl.md`.\n",
         description_yaml = yaml_scalar(&description),
     );
     let yaml = format!(
@@ -376,15 +376,15 @@ fn cmd_init(args: &[String]) -> Result<()> {
 
     println!("created {}", display_path(&skill_md));
     println!("created {}", display_path(&manifest));
-    println!("next: jig build {}", display_path(&dir));
-    println!("      jig serve {}", display_path(&dir));
+    println!("next: skillmake build {}", display_path(&dir));
+    println!("      skillmake serve {}", display_path(&dir));
     Ok(())
 }
 
 fn cmd_build(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
     let mut options = CompileOptions::new(common.root.clone());
-    options.lockfile = load_lockfile(&common.root.join("jig.lock.json"))?;
+    options.lockfile = load_lockfile(&common.root.join("skillmake.lock.json"))?;
 
     let host_ctx = match &common.ctx {
         Some(path) => serde_json::from_str(&fs::read_to_string(path)?)?,
@@ -446,7 +446,7 @@ fn cmd_build(args: &[String]) -> Result<()> {
 
 fn cmd_lock(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
-    let lock_path = common.root.join("jig.lock.json");
+    let lock_path = common.root.join("skillmake.lock.json");
     let existing = load_lockfile(&lock_path)?.unwrap_or_default();
     let options = CompileOptions::new(common.root.clone());
     let lockfile = lock_workspace(&common.root, &options)?;
@@ -467,7 +467,7 @@ fn cmd_lock(args: &[String]) -> Result<()> {
 fn cmd_lint(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
     let options = CompileOptions::new(common.root.clone());
-    let warnings = jig::lint::lint_workspace(&common.root, &options)?;
+    let warnings = skillmake::lint::lint_workspace(&common.root, &options)?;
     for warning in &warnings {
         println!("{warning}");
     }
@@ -477,9 +477,9 @@ fn cmd_lint(args: &[String]) -> Result<()> {
 
 fn do_verify(common: &CommonArgs) -> Result<()> {
     let options = CompileOptions::new(common.root.clone());
-    let lock = load_lockfile(&common.root.join("jig.lock.json"))?
-        .ok_or_else(|| SkillError::new("E_LOCKFILE_INVALID", "no jig.lock.json"))?;
-    let keys = jig::signature::load_keys(&common.root)?;
+    let lock = load_lockfile(&common.root.join("skillmake.lock.json"))?
+        .ok_or_else(|| SkillError::new("E_LOCKFILE_INVALID", "no skillmake.lock.json"))?;
+    let keys = skillmake::signature::load_keys(&common.root)?;
     let mut verified = 0;
     let mut unsigned = 0;
     for (identity, entry) in &lock.sources {
@@ -488,23 +488,24 @@ fn do_verify(common: &CommonArgs) -> Result<()> {
             None => identity.clone(),
         };
         let source = resolve_import(&reference, &common.root, &options)?;
-        let digest = jig::digest::dir_digest(&source.dir)?;
+        let digest = skillmake::digest::dir_digest(&source.dir)?;
         if digest != entry.integrity {
             return Err(SkillError::new(
                 "E_INTEGRITY_MISMATCH",
                 format!("{identity}: lockfile digest does not match the source"),
             ));
         }
-        let Some(signature) = jig::signature::load_signature(&source.dir)? else {
+        let Some(signature) = skillmake::signature::load_signature(&source.dir)? else {
             unsigned += 1;
             continue;
         };
-        let manifest_text = fs::read_to_string(source.dir.join("jig.yaml")).map_err(|_| {
-            SkillError::new(
-                "E_SIGNATURE_INVALID",
-                format!("{identity}: signature without jig.yaml"),
-            )
-        })?;
+        let manifest_text =
+            fs::read_to_string(source.dir.join("skillmake.yaml")).map_err(|_| {
+                SkillError::new(
+                    "E_SIGNATURE_INVALID",
+                    format!("{identity}: signature without skillmake.yaml"),
+                )
+            })?;
         let public_key = keys.get(&signature.key_id).ok_or_else(|| {
             SkillError::new(
                 "E_SIGNATURE_INVALID",
@@ -512,7 +513,7 @@ fn do_verify(common: &CommonArgs) -> Result<()> {
             )
         })?;
         let entry_json = serde_json::to_value(entry)?;
-        jig::signature::verify(
+        skillmake::signature::verify(
             &manifest_text,
             &entry_json,
             &signature.signature,
@@ -533,7 +534,7 @@ fn cmd_ci(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
 
     // 1. The lockfile must be consistent with the manifests.
-    let lock_path = common.root.join("jig.lock.json");
+    let lock_path = common.root.join("skillmake.lock.json");
     let existing = load_lockfile(&lock_path)?.unwrap_or_default();
     let options = CompileOptions::new(common.root.clone());
     let lockfile = lock_workspace(&common.root, &options)?;
@@ -542,7 +543,7 @@ fn cmd_ci(args: &[String]) -> Result<()> {
     {
         return Err(SkillError::new(
             "E_LOCKFILE_OUTDATED",
-            format!("{} is stale; run jig lock", display_path(&lock_path)),
+            format!("{} is stale; run skillmake lock", display_path(&lock_path)),
         ));
     }
 
@@ -595,7 +596,7 @@ fn cmd_serve(args: &[String]) -> Result<()> {
     let root = root
         .canonicalize()
         .map_err(|e| SkillError::new("E_FS_ERROR", format!("{}: {e}", root.display())))?;
-    jig::mcp::serve(&root)
+    skillmake::mcp::serve(&root)
 }
 
 fn cmd_wrap(args: &[String]) -> Result<()> {
@@ -670,11 +671,11 @@ fn cmd_wrap(args: &[String]) -> Result<()> {
     let root = root.canonicalize()?;
     let alias = alias.ok_or_else(|| SkillError::new("E_CLI_USAGE", "wrap needs --import"))?;
     let options = CompileOptions::new(root);
-    let wrapped = jig::wrap::wrap_import(
+    let wrapped = skillmake::wrap::wrap_import(
         &skill_dir,
         &alias,
         &options,
-        &jig::wrap::WrapOptions {
+        &skillmake::wrap::WrapOptions {
             include,
             exclude,
             rename,
@@ -684,9 +685,9 @@ fn cmd_wrap(args: &[String]) -> Result<()> {
         "params": wrapped.params,
         "imports": { alias.clone(): { "params": wrapped.import_params } },
     });
-    println!("# generated by jig wrap for import {alias:?}");
+    println!("# generated by skillmake wrap for import {alias:?}");
     println!(
-        "# merge into {}/jig.yaml (keep the import's ref and mode)",
+        "# merge into {}/skillmake.yaml (keep the import's ref and mode)",
         display_path(&skill_dir)
     );
     let yaml = serde_yaml_ng::to_string(&doc)

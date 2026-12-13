@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::Path;
 
-use jig::compiler::CompileOptions;
-use jig::lint;
+use skillmake::compiler::CompileOptions;
+use skillmake::lint;
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("jig-lint-{}-{tag}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skillmake-lint-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -25,7 +25,7 @@ fn root_with_import(ws: &Path, template: &str) {
         "---\nname: root\ndescription: t\n---\nfallback\n",
     );
     write(
-        &root.join("jig.yaml"),
+        &root.join("skillmake.yaml"),
         "name: root\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\nimports:\n  child:\n    ref: \"path:../child\"\n    mode: inline\n",
     );
     write(&root.join("SKILL.tmpl.md"), template);
@@ -71,7 +71,7 @@ fn ctx_unknown_fallthrough_is_reported() {
         "---\nname: s\ndescription: t\n---\nfallback\n",
     );
     write(
-        &dir.join("jig.yaml"),
+        &dir.join("skillmake.yaml"),
         "name: s\ndescription: t\nversion: \"1.0.0\"\nformat: \"1.0\"\n",
     );
     write(

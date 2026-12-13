@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://skills.example/schemas/jig.schema.json",
-  "title": "Jig manifest (jig.yaml)",
-  "description": "Validates the Jig sidecar manifest defined in SPEC.md. A skill directory without this file is a v1 skill (format 1.0).",
+  "$id": "https://skills.example/schemas/skillmake.schema.json",
+  "title": "Skillmake manifest (skillmake.yaml)",
+  "description": "Validates the Skillmake sidecar manifest defined in SPEC.md. A skill directory without this file is a v1 skill (format 1.0).",
   "type": "object",
   "additionalProperties": false,
   "required": ["name", "description", "version", "format"],

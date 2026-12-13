@@ -8,14 +8,17 @@ use std::sync::atomic::{AtomicU32, Ordering};
 fn temp_dir(tag: &str) -> PathBuf {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("jig-cli-{}-{tag}-{unique}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "skillmake-cli-{}-{tag}-{unique}",
+        std::process::id()
+    ));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn skills(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_jig"))
+fn run_cli(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_skillmake"))
         .args(args)
         .output()
         .unwrap()
@@ -23,17 +26,17 @@ fn skills(args: &[&str]) -> std::process::Output {
 
 #[test]
 fn help_and_version_exit_zero() {
-    let out = skills(&["help"]);
+    let out = run_cli(&["help"]);
     assert!(out.status.success());
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains("COMMANDS"));
     assert!(text.contains("init"));
 
-    let out = skills(&["build", "--help"]);
+    let out = run_cli(&["build", "--help"]);
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("jig build"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("skillmake build"));
 
-    let out = skills(&["--version"]);
+    let out = run_cli(&["--version"]);
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stdout).contains(env!("CARGO_PKG_VERSION")));
 }
@@ -44,16 +47,16 @@ fn init_scaffolds_a_buildable_skill() {
     let target = dir.join("demo-skill");
     let path = target.to_str().unwrap();
 
-    let out = skills(&["init", path]);
+    let out = run_cli(&["init", path]);
     assert!(
         out.status.success(),
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(target.join("SKILL.md").is_file());
-    assert!(target.join("jig.yaml").is_file());
+    assert!(target.join("skillmake.yaml").is_file());
 
-    let out = skills(&["build", path]);
+    let out = run_cli(&["build", path]);
     assert!(
         out.status.success(),
         "{}",
@@ -66,7 +69,7 @@ fn init_scaffolds_a_buildable_skill() {
         .is_file());
 
     // Never overwrite an existing skill.
-    let out = skills(&["init", path]);
+    let out = run_cli(&["init", path]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("refusing to overwrite"));
 
@@ -75,7 +78,7 @@ fn init_scaffolds_a_buildable_skill() {
 
 #[test]
 fn unknown_option_is_a_usage_error() {
-    let out = skills(&["build", "--bogus"]);
+    let out = run_cli(&["build", "--bogus"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("E_CLI_USAGE"));
 }

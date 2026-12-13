@@ -1,4 +1,4 @@
-//! Jig reference compiler library.
+//! Skillmake reference compiler library.
 
 pub mod compiler;
 pub mod ctx;

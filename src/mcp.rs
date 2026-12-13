@@ -57,7 +57,7 @@ fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
     if let Some(session) = params
         .get("_meta")
-        .and_then(|meta| meta.get("jig/session-ctx"))
+        .and_then(|meta| meta.get("skillmake/session-ctx"))
     {
         *session_ctx().lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
     }
@@ -78,7 +78,7 @@ fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
                 json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false } },
-                    "serverInfo": { "name": "jig", "version": env!("CARGO_PKG_VERSION") }
+                    "serverInfo": { "name": "skillmake", "version": env!("CARGO_PKG_VERSION") }
                 }),
             )
         }
@@ -229,7 +229,7 @@ fn search_skills(root: &Path, args: &Value) -> Result<Value> {
                 .collect()
         })
         .unwrap_or_default();
-    let lock = lockfile::load(&root.join("jig.lock.json"))?;
+    let lock = lockfile::load(&root.join("skillmake.lock.json"))?;
 
     let mut results = Vec::new();
     for dir in discover_skills(root)? {
@@ -287,7 +287,7 @@ fn load_skill_tool(root: &Path, args: &Value, host_ctx: &Value) -> Result<Value>
         })
         .ok_or_else(|| SkillError::new("E_SKILL_NOT_FOUND", format!("no skill named {name:?}")))?;
     let skill = load_skill(&dir)?;
-    let lock = lockfile::load(&root.join("jig.lock.json"))?;
+    let lock = lockfile::load(&root.join("skillmake.lock.json"))?;
     if let Some(pin) = args.get("version").and_then(Value::as_str) {
         let key = format!("path:{}", relative_identity(&dir, root));
         let resolved = lock

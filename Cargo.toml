@@ -1,8 +1,8 @@
 [package]
-name = "jig"
+name = "skillmake"
 version = "0.1.0"
 edition = "2021"
-description = "Reference compiler for the Jig format (draft)"
+description = "Reference compiler for the Skillmake format (draft)"
 license = "Apache-2.0"
 
 [dependencies]
@@ -16,7 +16,7 @@ ed25519-dalek = "2"
 serde_yaml_ng = "0.10.0"
 
 [[bin]]
-name = "jig"
+name = "skillmake"
 path = "src/main.rs"
 
 [dev-dependencies]

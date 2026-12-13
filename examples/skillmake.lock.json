@@ -3,11 +3,11 @@
   "sources": {
     "path:shared/owasp-api": {
       "version": "1.3.4",
-      "integrity": "sha256-vktd2fw/XT81NrtLGMMQTz1FhTcOUfLKmB3x0AI+yes="
+      "integrity": "sha256-6JoIxSPO86010IoKSZ91Yqb0YnnuDYnCrK7Y+hZrip8="
     },
     "path:shared/sarif-output": {
       "version": "0.0.0",
-      "integrity": "sha256-+hE+KVBp9r1ZgE7qQ9HIZxEeLPIm2UuAOlr7BNJtugk="
+      "integrity": "sha256-Ujzr0XSIWG5PP2E3j62OUvqLLWp1jAt1CmRQwBHgKlc="
     }
   }
 }

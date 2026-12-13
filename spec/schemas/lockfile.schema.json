@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skills.example/schemas/lockfile.schema.json",
-  "title": "jig.lock.json (lockfileVersion 2)",
+  "title": "skillmake.lock.json (lockfileVersion 2)",
   "type": "object",
   "additionalProperties": false,
   "required": ["lockfileVersion", "sources"],

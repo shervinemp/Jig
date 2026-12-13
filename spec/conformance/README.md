@@ -8,7 +8,7 @@ conformance/<case-id>/
   case.yaml            # invocation + expectation
   ctx.json             # optional static ctx payload (default {"ctxVersion": "1.0"})
   input/
-    workspace/         # repo-like tree: skill dirs, optional jig.lock.json
+    workspace/         # repo-like tree: skill dirs, optional skillmake.lock.json
   expected/
     output.md          # expect: ok    - exact bytes (UTF-8, LF, one trailing newline)
     error.json         # expect: error - {"code": "...", "path": "..."} (path optional)
