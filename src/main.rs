@@ -32,7 +32,7 @@ fn run() -> Result<()> {
             Ok(())
         }
         Some("--version") | Some("-V") => {
-            println!("skills {VERSION}");
+            println!("jig {VERSION}");
             Ok(())
         }
         _ if wants_help => {
@@ -61,10 +61,10 @@ fn run() -> Result<()> {
 fn print_root_help() {
     println!(
         "\
-skills {VERSION} - compile, verify and serve Jig workspaces
+jig {VERSION} - compile, verify and serve Jig workspaces
 
 USAGE
-  skills <command> [options] [root]
+  jig <command> [options] [root]
 
 COMMANDS
   init      Scaffold a new skill (v1-valid SKILL.md + jig.yaml)

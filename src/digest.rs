@@ -181,7 +181,7 @@ pub fn dir_digest(root: &Path) -> Result<String> {
     }
 
     let mut hasher = Sha256::new();
-    hasher.update(b"skills-dir-v1\n");
+    hasher.update(b"jig-dir-v1\n");
     for entry in &entries {
         let mut record = Sha256::new();
         match entry {
