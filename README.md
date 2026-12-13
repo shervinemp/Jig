@@ -127,6 +127,7 @@ skillbuild build  examples --skill owasp-api                 # compile one skill
 skillbuild build  examples --skill api-security-audit --params framework=fastapi
 skillbuild build  examples --skill api-security-audit --params framework=fastapi --check
 skillbuild lint   examples
+skillbuild graph  examples                                  # which skills require which locked sources
 skillbuild verify examples                                  # signatures + directory digests
 skillbuild ci     examples --skill owasp-api                 # frozen lockfile + verify + build --check
 skillbuild wrap   examples/api-security-audit --import owasp --rename strictness=severity

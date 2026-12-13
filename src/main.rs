@@ -46,6 +46,7 @@ fn run() -> Result<()> {
         Some("build") => cmd_build(&args[1..]),
         Some("lock") => cmd_lock(&args[1..]),
         Some("lint") => cmd_lint(&args[1..]),
+        Some("graph") => cmd_graph(&args[1..]),
         Some("verify") => cmd_verify(&args[1..]),
         Some("ci") => cmd_ci(&args[1..]),
         Some("wrap") => cmd_wrap(&args[1..]),
@@ -71,6 +72,7 @@ COMMANDS
   build     Compile skills into dist/<name>/SKILL.md
   lock      Resolve imports and write skillbuild.lock.json
   lint      Check a workspace for warnings
+  graph     Show which skills require which locked sources
   verify    Verify lockfile digests and signatures
   ci        Frozen lockfile + verify + build --check
   wrap      Print a flattened params schema for an import
@@ -129,6 +131,14 @@ Resolve imports and write skillbuild.lock.json (or verify it with --check)."
 skillbuild lint [root]
 
 Print workspace warnings (unused imports, ctx fallthrough, contradictions)."
+        }
+        "graph" => {
+            "\
+skillbuild graph [root] [--skill <name>]
+
+Print which skills require which locked sources, grouped by source, plus
+locked sources no skill references any more. Read-only; resolves git
+imports at their pinned commits when a lockfile exists."
         }
         "verify" => {
             "\
@@ -485,6 +495,53 @@ fn cmd_lint(args: &[String]) -> Result<()> {
         println!("{warning}");
     }
     println!("{} warning(s)", warnings.len());
+    Ok(())
+}
+
+fn cmd_graph(args: &[String]) -> Result<()> {
+    let common = parse_common(args)?;
+    let mut options = CompileOptions::new(common.root.clone());
+    options.lockfile = load_lockfile(&common.root.join("skillbuild.lock.json"))?;
+    let requirements = skillbuild::graph::graph_workspace(&common.root, &options)?;
+
+    let mut grouped: std::collections::BTreeMap<&str, Vec<&skillbuild::graph::Requirement>> =
+        std::collections::BTreeMap::new();
+    for requirement in &requirements {
+        if let Some(wanted) = &common.skill {
+            if &requirement.skill != wanted {
+                continue;
+            }
+        }
+        grouped
+            .entry(requirement.source.as_str())
+            .or_default()
+            .push(requirement);
+    }
+    for (source, reqs) in &grouped {
+        match reqs.iter().find_map(|r| r.version.as_deref()) {
+            Some(version) => println!("{source} @ {version}"),
+            None => println!("{source}"),
+        }
+        for r in reqs {
+            println!(
+                "  {:<24} {:<10} {:<6} {}",
+                r.skill, r.alias, r.mode, r.reference
+            );
+        }
+    }
+    if requirements.is_empty() {
+        println!("no imports");
+    }
+    if let Some(lock) = &options.lockfile {
+        let unreferenced = skillbuild::graph::unreferenced(lock, &requirements);
+        if !unreferenced.is_empty() {
+            println!();
+            println!("unreferenced locked sources:");
+            for source in unreferenced {
+                println!("  {source}");
+            }
+        }
+    }
     Ok(())
 }
 
