@@ -679,6 +679,6 @@ release and is renumbered 1.0. From the last draft:
 
 ## 16. Unverified & Open Items
 
-- Ecosystem status claims from the source design document (SEP-2640 finalization, community servers, RFC numbers) were not independently verified; re-check before relying on them.
+- Ecosystem status claims from the source design document were not independently verified (community servers, RFC numbers), except SEP-2640, now confirmed as the official MCP Skills Extension (`io.modelcontextprotocol/skills`) serving skills as resources; the reference `serve` command implements the tools-based fallback instead. Re-check the rest before relying on them.
 - The `pattern` regex dialect and the reference compiler's Rust regex subset diverge from full ECMA-262.
 - Deeper lint detectors (tool conflicts, severity inversion) and a signing CLI remain unimplemented.
