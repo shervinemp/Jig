@@ -34,6 +34,63 @@ skillmake serve .                   # MCP stdio server over the workspace
 `SKILL.tmpl.md` for a Skillmake template), declare params in `skillmake.yaml`, and re-run
 `skillmake build`.
 
+## What the superset buys you
+
+One skill source, compiled for different hosts. Params are validated against a schema,
+imports are bound and pinned, and the host context selects the instruction tone:
+
+```powershell
+skillmake build examples --skill api-security-audit --params framework=fastapi
+```
+
+```markdown
+# API Security Audit (fastapi)
+
+Audit all **fastapi** route handlers for findings at or above
+**medium** severity.
+
+Work methodically: authentication, then authorization, then input validation.
+
+Include a minimal patched code snippet for each finding.
+
+<!-- skill-import: owasp (1.3.4) trust: verified | precedence: root-first -->
+Apply the OWASP API Security Top 10 checklist at **medium** strictness.
+
+Report only actionable findings with a clear attack path.
+<!-- end-skill-import: owasp -->
+
+When formatting machine-readable output, load the `sarif` sub-skill.
+```
+
+```powershell
+skillmake build examples --skill api-security-audit `
+  --params framework=express --params severity=high --ctx examples/ctx-fast.json
+```
+
+```markdown
+# API Security Audit (express)
+
+Audit all **express** route handlers for findings at or above
+**high** severity.
+
+Follow this exact sequence per file:
+1. Locate route definitions and middleware chains.
+2. Verify authentication guards before checking request schemas.
+3. Record file path, line number, and a concrete exploit path.
+...
+<!-- skill-import: owasp (1.3.4) trust: verified | precedence: root-first -->
+Apply the OWASP API Security Top 10 checklist at **high** strictness.
+
+Flag every finding, including informational ones, and require a proof of concept for each.
+<!-- end-skill-import: owasp -->
+...
+```
+
+`owasp` is a shared skill imported inline: pinned in `skillmake.lock.json`, verified
+against its digest (the banner shows the resolved version and trust), and its
+`strictness` is bound from the parent's `severity`. The `sarif` import stays lazy - the
+model calls `load_skill(name="sarif")` only when it needs machine-readable output.
+
 ## Contents
 
 - `docs/GUIDE.md` - the practical guide: concepts, quick start, templates, ctx,
@@ -86,6 +143,9 @@ differentially tested against Jinja2 (`minijinja`) with every divergence pinned,
 against JSON Schema Draft 2020-12 (`jsonschema`), manifest versions against SemVer, and
 every `SKILL.md` against the agentskills.io v1 frontmatter rules. These are dev-only
 dependencies - the shipped binary uses neither Jinja nor a full JSON Schema validator.
+The official `anthropics/skills` library also compiles unchanged (19 skills, checked
+against `main` in Dec 2026) - v1 compatibility is exercised on real content, not just
+our own fixtures.
 
 Known limits of the reference implementation: `git:` resolution requires `git` on PATH
 (tested against a local remote); contradiction lint covers output-format and verbosity
