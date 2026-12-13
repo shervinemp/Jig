@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -22,9 +21,17 @@ const SKILLS_EXTENSION: &str = "io.modelcontextprotocol/skills";
 const MAX_SKILL_RESOURCES: usize = 512;
 const MAX_SKILL_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Per-connection state. One `Session` per MCP connection: a host that
+/// multiplexes tenants must get one connection (and one session) per tenant.
+#[derive(Default)]
+struct Session {
+    ctx: Option<Value>,
+}
+
 pub fn serve(root: &Path) -> Result<()> {
     let stdin = io::stdin();
     let mut stdout = io::stdout();
+    let mut session = Session::default();
     for line in stdin.lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
@@ -42,7 +49,7 @@ pub fn serve(root: &Path) -> Result<()> {
                 continue;
             }
         };
-        if let Some(response) = handle(root, &request)? {
+        if let Some(response) = handle(root, &request, &mut session)? {
             writeln!(stdout, "{response}")?;
             stdout.flush()?;
         }
@@ -67,22 +74,17 @@ fn rpc_result(id: Value, result: Result<Value>) -> Value {
     }
 }
 
-fn session_ctx() -> &'static Mutex<Option<Value>> {
-    static SESSION_CTX: OnceLock<Mutex<Option<Value>>> = OnceLock::new();
-    SESSION_CTX.get_or_init(|| Mutex::new(None))
-}
-
-fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
+fn handle(root: &Path, request: &Value, session: &mut Session) -> Result<Option<Value>> {
     let Some(id) = request.get("id").cloned() else {
         return Ok(None); // notification
     };
     let method = request.get("method").and_then(Value::as_str).unwrap_or("");
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
-    if let Some(session) = params
+    if let Some(ctx) = params
         .get("_meta")
         .and_then(|meta| meta.get("skillbuild/session-ctx"))
     {
-        *session_ctx().lock().unwrap_or_else(|e| e.into_inner()) = Some(session.clone());
+        session.ctx = Some(ctx.clone());
     }
     let response = match method {
         "initialize" => {
@@ -118,7 +120,7 @@ fn handle(root: &Path, request: &Value) -> Result<Option<Value>> {
         "resources/list" => rpc_result(id, resources_list(root)),
         "resources/read" => rpc_result(id, resources_read(root, &params)),
         "resources/directory/read" => rpc_result(id, directory_read(root, &params)),
-        "tools/call" => match call_tool(root, &params) {
+        "tools/call" => match call_tool(root, &params, session) {
             Ok(result) => ok_response(id, result),
             Err(e) => ok_response(
                 id,
@@ -173,15 +175,14 @@ fn tool_definitions() -> Value {
     ])
 }
 
-fn call_tool(root: &Path, params: &Value) -> Result<Value> {
+fn call_tool(root: &Path, params: &Value, session: &Session) -> Result<Value> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
     let args = params
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    let host_ctx = session_ctx()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    let host_ctx = session
+        .ctx
         .clone()
         .unwrap_or_else(|| json!({ "ctxVersion": "1.0" }));
     match name {

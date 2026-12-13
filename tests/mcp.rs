@@ -48,11 +48,13 @@ fn mcp_stdio_roundtrip() {
         r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"owasp-api","params":{"strictness":"high"}}}}"#,
         r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit"}}}"#,
         r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit","params":{"framework":"fastapi"}}}}"#,
+        // Resending ctx replaces the session value: the unknown tier selects the fallback branch.
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"_meta":{"skillbuild/session-ctx":{"ctxVersion":"1.0","model":{"reasoning_tier":"unknown"}}},"name":"load_skill","arguments":{"name":"api-security-audit","params":{"framework":"fastapi"}}}}"#,
     ];
     let responses = serve_requests(&requests);
     assert_eq!(
         responses.len(),
-        5,
+        6,
         "notifications get no response: {responses:?}"
     );
 
@@ -86,6 +88,12 @@ fn mcp_stdio_roundtrip() {
         .as_str()
         .unwrap();
     assert!(markdown.contains("Follow this exact sequence per file"));
+
+    // After the resend, the session ctx must be the new one (unknown -> fallback branch).
+    let markdown = responses[5]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
+    assert!(markdown.contains("Work methodically"));
 }
 
 #[test]
