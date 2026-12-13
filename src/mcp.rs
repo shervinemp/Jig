@@ -18,6 +18,7 @@ use crate::lockfile;
 use crate::manifest::{self, discover_skills, load_skill};
 
 const SKILLS_EXTENSION: &str = "io.modelcontextprotocol/skills";
+const SESSION_CTX_KEY: &str = "skillbuild/session-ctx";
 const MAX_SKILL_RESOURCES: usize = 512;
 const MAX_SKILL_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -93,7 +94,7 @@ fn handle(root: &Path, request: &Value, session: &mut Session) -> Result<Option<
     let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
     if let Some(ctx) = params
         .get("_meta")
-        .and_then(|meta| meta.get("skillbuild/session-ctx"))
+        .and_then(|meta| meta.get(SESSION_CTX_KEY))
     {
         session.ctx = Some(ctx.clone());
     }
