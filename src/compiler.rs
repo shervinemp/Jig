@@ -25,6 +25,9 @@ const MAX_TOKENS: usize = 32_000;
 pub struct CompileOptions {
     pub workspace_root: PathBuf,
     pub lockfile: Option<Lockfile>,
+    /// Require every import to resolve from the lockfile; a missing entry is
+    /// `E_LOCKFILE_OUTDATED` instead of a fresh resolution.
+    pub frozen: bool,
     pub strict_trust: bool,
     pub max_depth: usize,
     /// Override for the git remote base URL (tests use a local file:// remote).
@@ -36,6 +39,7 @@ impl CompileOptions {
         Self {
             workspace_root,
             lockfile: None,
+            frozen: false,
             strict_trust: false,
             max_depth: 3,
             git_base: None,
@@ -262,6 +266,50 @@ fn satisfies(version: (u64, u64, u64), range: &str) -> bool {
     }
 }
 
+/// A locked entry is usable only if the declaration still accepts it: ranges
+/// must contain the locked version, sha refs must prefix the locked commit,
+/// and branch refs freeze to whatever was locked.
+fn check_locked_ref(
+    ref_spec: &str,
+    version: Option<&str>,
+    commit: &str,
+    identity: &str,
+) -> Result<()> {
+    if ref_spec.strip_prefix("branch:").is_some() {
+        return Ok(());
+    }
+    let sha = ref_spec.strip_prefix("sha:").unwrap_or(ref_spec);
+    if (7..=40).contains(&sha.len()) && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+        if commit
+            .to_ascii_lowercase()
+            .starts_with(&sha.to_ascii_lowercase())
+        {
+            return Ok(());
+        }
+        return Err(SkillError::new(
+            "E_LOCKFILE_OUTDATED",
+            format!("{identity}: locked commit {commit} does not match {ref_spec}"),
+        ));
+    }
+    let Some(version) = version else {
+        return Err(SkillError::new(
+            "E_LOCKFILE_OUTDATED",
+            format!("{identity}: locked entry has no version for range {ref_spec}"),
+        ));
+    };
+    let satisfied = parse_semver_tag(version)
+        .map(|parsed| satisfies(parsed, ref_spec))
+        .unwrap_or(false);
+    if satisfied {
+        Ok(())
+    } else {
+        Err(SkillError::new(
+            "E_LOCKFILE_OUTDATED",
+            format!("{identity}: locked version {version} does not satisfy {ref_spec}"),
+        ))
+    }
+}
+
 fn resolve_git_ref(cache: &Path, ref_spec: &str) -> Result<(Option<String>, String)> {
     if let Some(branch) = ref_spec.strip_prefix("branch:") {
         for candidate in [
@@ -403,10 +451,41 @@ pub fn resolve_import(
     }
     if reference.starts_with("git:") {
         let git = parse_git_ref(reference)?;
-        let cache = ensure_repo_cache(&git, options)?;
-        let (version, commit) = resolve_git_ref(&cache, &git.ref_spec)?;
-        let dir = checkout_skill(&cache, &commit, &git.skill_path, &root)?;
         let identity = format!("git:{}/{}//{}", git.host, git.repo, git.skill_path);
+        let cache = ensure_repo_cache(&git, options)?;
+        let locked = options
+            .lockfile
+            .as_ref()
+            .and_then(|lock| lock.sources.get(&identity));
+        let (version, commit) = match locked {
+            Some(entry) => {
+                // The lockfile is the resolution source: a pinned commit is
+                // used as-is, and the declaration must still accept it.
+                let commit = entry.commit.clone().ok_or_else(|| {
+                    SkillError::new(
+                        "E_LOCKFILE_OUTDATED",
+                        format!("{identity}: locked entry has no commit"),
+                    )
+                })?;
+                check_locked_ref(&git.ref_spec, entry.version.as_deref(), &commit, &identity)?;
+                let verify = format!("{commit}^{{commit}}");
+                if run_git_text(Some(&cache), &["rev-parse", "--verify", &verify]).is_err() {
+                    return Err(SkillError::new(
+                        "E_LOCKFILE_OUTDATED",
+                        format!("{identity}: locked commit {commit} is not available"),
+                    ));
+                }
+                (entry.version.clone(), commit)
+            }
+            None if options.frozen => {
+                return Err(SkillError::new(
+                    "E_LOCKFILE_OUTDATED",
+                    format!("{identity}: not in the lockfile"),
+                ));
+            }
+            None => resolve_git_ref(&cache, &git.ref_spec)?,
+        };
+        let dir = checkout_skill(&cache, &commit, &git.skill_path, &root)?;
         return Ok(ResolvedSource {
             dir,
             identity,

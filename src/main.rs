@@ -72,13 +72,14 @@ COMMANDS
   lock      Resolve imports and write skillbuild.lock.json
   lint      Check a workspace for warnings
   verify    Verify lockfile digests and signatures
-  ci        lock --check + verify + build --check
+  ci        Frozen lockfile + verify + build --check
   wrap      Print a flattened params schema for an import
   serve     Run the MCP stdio server
   help      Show help (try: skillbuild help build)
 
 COMMON OPTIONS
   --check              Compare instead of writing (build, lock)
+  --frozen             Resolve only from the lockfile (build)
   --params key=value   Set a skill parameter (repeatable)
   --skill <name>       Restrict to one skill
   --ctx <file.json>    Host context payload
@@ -107,10 +108,11 @@ EXAMPLES
         }
         "build" => {
             "\
-skillbuild build [root] [--skill <name>] [--params key=value] [--check] [--ctx <file>]
+skillbuild build [root] [--skill <name>] [--params key=value] [--check] [--frozen] [--ctx <file>]
 
 Compile matching skills into <root>/dist/<name>/SKILL.md plus provenance.json.
 With --check, compare against committed artifacts and fail on drift.
+With --frozen, every import must resolve from the lockfile.
 
 EXAMPLES
   skillbuild build .
@@ -138,8 +140,9 @@ Check lockfile digests and Ed25519 signatures of every pinned source."
             "\
 skillbuild ci [root] [--skill <name>] [--params key=value] [--ctx <file>]
 
-Run the full pipeline: lock --check, verify, then build --check for committed
-artifacts."
+Run the full pipeline: frozen lockfile resolution, verify, then build --check
+for committed artifacts. Never writes; upstream movement is only reported by
+`skillbuild lock --check`."
         }
         "wrap" => {
             "\
@@ -168,6 +171,7 @@ struct CommonArgs {
     root: PathBuf,
     params: Map<String, Value>,
     check: bool,
+    frozen: bool,
     skill: Option<String>,
     ctx: Option<PathBuf>,
 }
@@ -177,6 +181,7 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
         root: PathBuf::from("."),
         params: Map::new(),
         check: false,
+        frozen: false,
         skill: None,
         ctx: None,
     };
@@ -184,6 +189,7 @@ fn parse_common(args: &[String]) -> Result<CommonArgs> {
     while i < args.len() {
         match args[i].as_str() {
             "--check" => out.check = true,
+            "--frozen" => out.frozen = true,
             "--params" => {
                 i += 1;
                 let kv = args
@@ -385,6 +391,13 @@ fn cmd_build(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
     let mut options = CompileOptions::new(common.root.clone());
     options.lockfile = load_lockfile(&common.root.join("skillbuild.lock.json"))?;
+    options.frozen = common.frozen;
+    if common.frozen && options.lockfile.is_none() {
+        return Err(SkillError::new(
+            "E_LOCKFILE_INVALID",
+            "--frozen needs skillbuild.lock.json",
+        ));
+    }
 
     let host_ctx = match &common.ctx {
         Some(path) => serde_json::from_str(&fs::read_to_string(path)?)?,
@@ -476,9 +489,12 @@ fn cmd_lint(args: &[String]) -> Result<()> {
 }
 
 fn do_verify(common: &CommonArgs) -> Result<()> {
-    let options = CompileOptions::new(common.root.clone());
+    let mut options = CompileOptions::new(common.root.clone());
     let lock = load_lockfile(&common.root.join("skillbuild.lock.json"))?
         .ok_or_else(|| SkillError::new("E_LOCKFILE_INVALID", "no skillbuild.lock.json"))?;
+    // Resolve from the lockfile: verification checks the pinned commit, not
+    // whatever the range resolves to today.
+    options.lockfile = Some(lock.clone());
     let keys = skillbuild::signature::load_keys(&common.root)?;
     let mut verified = 0;
     let mut unsigned = 0;
@@ -533,24 +549,25 @@ fn cmd_verify(args: &[String]) -> Result<()> {
 fn cmd_ci(args: &[String]) -> Result<()> {
     let common = parse_common(args)?;
 
-    // 1. The lockfile must be consistent with the manifests.
+    // 1. Frozen: every declared ref must be satisfied by the lockfile and
+    //    every source must resolve at its pinned commit. Detecting upstream
+    //    movement is `lock --check`'s job, not a merge gate's.
     let lock_path = common.root.join("skillbuild.lock.json");
-    let existing = load_lockfile(&lock_path)?.unwrap_or_default();
-    let options = CompileOptions::new(common.root.clone());
-    let lockfile = lock_workspace(&common.root, &options)?;
-    if existing.lockfile_version != lockfile.lockfile_version
-        || existing.sources != lockfile.sources
-    {
-        return Err(SkillError::new(
-            "E_LOCKFILE_OUTDATED",
-            format!("{} is stale; run skillbuild lock", display_path(&lock_path)),
-        ));
-    }
+    let lockfile = load_lockfile(&lock_path)?.ok_or_else(|| {
+        SkillError::new(
+            "E_LOCKFILE_INVALID",
+            format!("no {}; run skillbuild lock", display_path(&lock_path)),
+        )
+    })?;
+    let mut frozen = CompileOptions::new(common.root.clone());
+    frozen.lockfile = Some(lockfile.clone());
+    frozen.frozen = true;
+    lock_workspace(&common.root, &frozen)?;
 
     // 2. Digests and signatures.
     do_verify(&common)?;
 
-    // 3. Committed build artifacts must match a fresh compile.
+    // 3. Committed build artifacts must match a compile from the lockfile.
     let mut build_options = CompileOptions::new(common.root.clone());
     build_options.lockfile = Some(lockfile);
     let host_ctx = match &common.ctx {

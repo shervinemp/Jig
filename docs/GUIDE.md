@@ -428,12 +428,19 @@ Workflow:
 | Command | Use |
 |---|---|
 | `skillbuild lock` | Resolve imports and write the lockfile (fetches git refs) |
-| `skillbuild lock --check` | CI: fail if the lockfile is stale |
-| `skillbuild verify` | Re-check directory digests and signatures |
+| `skillbuild lock --check` | CI: fail if a fresh resolve would change the lockfile |
+| `skillbuild verify` | Re-check directory digests and signatures at the pinned commits |
+| `skillbuild build --frozen` | Compile only from the lockfile; fail if an import is missing or unsatisfied |
+| `skillbuild ci` | Frozen resolution + verify + `build --check` |
 
 The lockfile is generated: after editing imports, run `skillbuild lock` and commit
-the result. (SPEC also defines `install` / `ci` / `update` flows for consumer
-workspaces; the reference CLI currently implements `lock` and `verify`.)
+the result. Once a lockfile exists, `build`, `serve`, `verify` and `ci` resolve
+from it - the pinned commit is checked out even when upstream has tagged a newer
+version - and a declaration the lock no longer satisfies fails with
+`E_LOCKFILE_OUTDATED` instead of silently re-resolving. `--frozen` additionally
+requires the lockfile to exist. Detecting upstream movement is `lock --check`'s
+job; the `install` / `update` flows for consumer workspaces are spec'd but not in
+the reference CLI.
 
 Semantics to know: one version per source (npm-style). Ranges from all
 importers are intersected; if they cannot agree you get
@@ -536,8 +543,8 @@ Checks: unused inline imports, ctx conditionals that ignore `"unknown"`,
 and contradictory directives in an import closure (JSON-only vs prose,
 terse vs exhaustive).
 
-`skillbuild ci` chains the whole pipeline: lockfile consistency, digest/signature
-verification, and `build --check` for committed artifacts.
+`skillbuild ci` chains the whole pipeline: frozen lockfile resolution, digest and
+signature verification, and `build --check` for committed artifacts.
 
 A minimal GitHub Actions pipeline (the repo's own `.github/workflows/ci.yml`
 runs `cargo fmt --check` and the Rust test suite on Linux, Windows, and macOS):
