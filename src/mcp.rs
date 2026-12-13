@@ -62,15 +62,26 @@ fn ok_response(id: Value, result: Value) -> Value {
 }
 
 /// Resource-layer failures are protocol errors, not server crashes: SEP-2640
-/// prescribes `-32602` for unknown skills/resources.
+/// prescribes `-32602` for unknown skills/resources, while internal failures
+/// stay `-32603`.
 fn rpc_result(id: Value, result: Result<Value>) -> Value {
     match result {
         Ok(result) => ok_response(id, result),
-        Err(e) => json!({
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": { "code": -32602, "message": format!("{}: {}", e.code, e.message) }
-        }),
+        Err(e) => {
+            let code = match e.code {
+                "E_SKILL_NOT_FOUND" | "E_RESOURCE_NOT_FOUND" => -32602,
+                _ => -32603,
+            };
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": code,
+                    "message": format!("{}: {}", e.code, e.message),
+                    "data": { "code": e.code }
+                }
+            })
+        }
     }
 }
 
