@@ -578,7 +578,7 @@ JSON Schema arguments); MCP prompts are an optional bonus for slash-command UIs.
 Input: `{ "query": string?, "tags": string[]?, "limit": integer? }` (default 10,
 max 50).
 
-Output: an array of `{ name, description, version, params: [{name, type, required, enum?}], tokenEstimate, score, trust }`, sorted by score descending then name ascending.
+Output: an array of `{ name, description, version, params: [{name, type, required, enum?, default?, minimum?, maximum?, description?}], tokenEstimate, score, trust }`, sorted by score descending then name ascending.
 
 ### 13.2 `load_skill`
 

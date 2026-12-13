@@ -219,8 +219,10 @@ fn param_summary(params: &Option<Value>) -> Value {
                     "type": sub.get("type").and_then(Value::as_str).unwrap_or("any"),
                     "required": required.contains(name),
                 });
-                if let Some(values) = sub.get("enum") {
-                    entry["enum"] = values.clone();
+                for key in ["enum", "default", "minimum", "maximum", "description"] {
+                    if let Some(value) = sub.get(key) {
+                        entry[key] = value.clone();
+                    }
                 }
                 out.push(entry);
             }

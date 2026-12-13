@@ -63,6 +63,13 @@ fn mcp_stdio_roundtrip() {
         .as_str()
         .unwrap();
     assert!(payload.contains("owasp-api"));
+    // Param summaries are machine-readable so the model can pass valid args.
+    let results: Value = serde_json::from_str(payload).unwrap();
+    for param in results[0]["params"].as_array().unwrap() {
+        assert!(param["name"].is_string());
+        assert!(param["type"].is_string());
+        assert!(param["required"].is_boolean());
+    }
 
     let markdown = responses[2]["result"]["content"][0]["text"]
         .as_str()
