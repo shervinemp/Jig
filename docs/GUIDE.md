@@ -299,7 +299,7 @@ Work methodically: authentication, then authorization, then input validation.
 {% endif %}
 ```
 
-With `{"ctxVersion":"2.0","model":{"reasoning_tier":"standard"}}` the compiled
+With `{"ctxVersion":"1.0","model":{"reasoning_tier":"standard"}}` the compiled
 output contains the step-by-step sequence; with no ctx file it contains the
 conservative fallback.
 
