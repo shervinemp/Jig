@@ -1,4 +1,4 @@
 Use the formatter.
 
 <!-- available-lazy-imports -->
-- `fmt` (`path:../formatter`): call `load_skill(name="fmt")` when needed.
+- `fmt` (`path:../formatter`): call `load_skill(name="formatter")` when needed.
