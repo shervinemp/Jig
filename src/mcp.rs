@@ -24,8 +24,9 @@ const MAX_SKILL_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Per-connection state. One `Session` per MCP connection: a host that
 /// multiplexes tenants must get one connection (and one session) per tenant.
+/// Hosts embedding the core construct it with `Session::default()`.
 #[derive(Default)]
-struct Session {
+pub struct Session {
     ctx: Option<Value>,
 }
 
@@ -86,7 +87,12 @@ fn rpc_result(id: Value, result: Result<Value>) -> Value {
     }
 }
 
-fn handle(root: &Path, request: &Value, session: &mut Session) -> Result<Option<Value>> {
+/// Transport-agnostic MCP core: one JSON-RPC message in, one response out
+/// (`None` for notifications). `serve` is the stdio wrapper around this; a host
+/// embedding Skillbuild over HTTP, SSE or any other transport drives `handle`
+/// directly, with one [`Session`] per connection. Session ctx is injected
+/// through `params._meta` on any request, exactly as over stdio.
+pub fn handle(root: &Path, request: &Value, session: &mut Session) -> Result<Option<Value>> {
     let Some(id) = request.get("id").cloned() else {
         return Ok(None); // notification
     };

@@ -168,3 +168,34 @@ fn skills_extension_over_resources() {
         .iter()
         .any(|r| r["uri"] == "skill://owasp-api/SKILL.md"));
 }
+
+#[test]
+fn mcp_core_is_embeddable() {
+    // The public surface a host drives directly when it is not using stdio.
+    use skillbuild::mcp::{handle, Session};
+
+    let root = examples_root();
+    let mut session = Session::default();
+    let request = |text: &str| -> Value { serde_json::from_str(text).unwrap() };
+
+    let init = request(
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","_meta":{"skillbuild/session-ctx":{"ctxVersion":"1.0","model":{"reasoning_tier":"unknown"}}}}}"#,
+    );
+    let response = handle(&root, &init, &mut session).unwrap().unwrap();
+    assert_eq!(response["id"], 1);
+    assert_eq!(response["result"]["serverInfo"]["name"], "skillbuild");
+
+    // Notifications produce no response.
+    let notification = request(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    assert!(handle(&root, &notification, &mut session)
+        .unwrap()
+        .is_none());
+
+    // The ctx cached from initialize reaches compilation through the same path.
+    let call = request(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"load_skill","arguments":{"name":"api-security-audit","params":{"framework":"fastapi"}}}}"#,
+    );
+    let response = handle(&root, &call, &mut session).unwrap().unwrap();
+    let markdown = response["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(markdown.contains("Work methodically"));
+}

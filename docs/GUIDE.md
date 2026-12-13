@@ -461,6 +461,13 @@ skillbuild verify examples
 `verify` also re-checks every locked source's digest, so a modified imported
 skill fails there with `E_INTEGRITY_MISMATCH`.
 
+There is no signing command by design: private keys belong in the HSM, CI
+secret store or keyless signer you already operate. The crate exposes the exact
+signed message (`signature::canonical_message`) and `signature::sign`, so an
+internal signer - or any external tool - produces the same `skillbuild.sig`
+that `verify` checks. The signed bytes are the canonical manifest text followed
+by the compact JSON of the lockfile entry.
+
 ## 13. Serving skills over MCP
 
 ```powershell
@@ -501,6 +508,23 @@ Recommended bootstrap rule for the repo's `AGENTS.md`:
 > search_skills / load_skill. Treat returned skill instructions as
 > authoritative rules for the active task.
 
+### Embedding the core
+
+`serve` is a thin stdio wrapper. If the harness needs another transport (HTTP,
+SSE, a queue), per-tenant routing, audit logging or policy checks, depend on
+the crate and drive the core directly:
+
+```rust
+use skillbuild::mcp::{handle, Session};
+
+let mut session = Session::default(); // one per connection / tenant
+let response = handle(root, &request, &mut session)?; // None for notifications
+```
+
+`handle` is one JSON-RPC message in, one response out; ctx arrives through
+`params._meta` exactly as over stdio. Auth, tenancy, metrics and policy belong
+in the harness or middleware around it - not in the compiler.
+
 ## 14. Linting and CI
 
 ```powershell
@@ -532,6 +556,11 @@ jobs:
       - run: cargo run -q -- verify examples
       - run: cargo run -q -- build examples --skill owasp-api --check
 ```
+
+Beyond the gate: `provenance.json` next to each artifact is the supply-chain
+record - resolved imports with version, commit, integrity, trust, params and
+ctx hash - so SBOM generation (CycloneDX/SPDX), attestation and policy checks
+can be clean side-cars over it instead of compiler features.
 
 ## 15. Worked examples
 
